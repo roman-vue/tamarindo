@@ -5,6 +5,16 @@ import { join } from "node:path";
 const TOKEN_BYTES = 32;
 const TOKEN_FORMAT = /^[\w-]{43}$/;
 
+export class DamagedTokenError extends Error {
+  override name = "DamagedTokenError";
+  readonly path: string;
+
+  constructor(path: string) {
+    super(`The token file is damaged. Delete it to create a new one: ${path}`);
+    this.path = path;
+  }
+}
+
 /** The MCP has its own token, so an AI cannot use the rest of the API. */
 export type TokenFile = "token" | "mcp-token";
 
@@ -23,7 +33,7 @@ export function loadToken(dataDir: string, file: TokenFile = "token"): string {
   chmodSync(path, 0o600);
   const token = readFileSync(path, "utf8").trim();
   if (!TOKEN_FORMAT.test(token)) {
-    throw new Error(`The token file is damaged. Delete it to create a new one: ${path}`);
+    throw new DamagedTokenError(path);
   }
   return token;
 }

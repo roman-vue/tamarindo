@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 const DEFAULT_PORT = 4780;
+const DEV_PORT = 4781;
 
 export interface Config {
   port: number;
@@ -11,16 +12,16 @@ export interface Config {
 
 export interface ConfigSource {
   env: NodeJS.ProcessEnv;
-  /** Development uses its own folder, so it never touches the user's data. */
+  /** Development uses its own folder and port, so it never touches the user's data. */
   dev: boolean;
   platform?: NodeJS.Platform;
   home?: string;
 }
 
 export function readConfig(source: ConfigSource): Config {
-  const { env } = source;
+  const { env, dev } = source;
   return {
-    port: parsePort(env["TAMARINDO_PORT"]),
+    port: parsePort(env["TAMARINDO_PORT"], dev ? DEV_PORT : DEFAULT_PORT),
     dataDir: env["TAMARINDO_DATA_DIR"]
       ? resolve(env["TAMARINDO_DATA_DIR"])
       : defaultDataDir(source),
@@ -37,8 +38,8 @@ function defaultDataDir({ env, dev, platform = process.platform, home = homedir(
   return join(env["XDG_DATA_HOME"] || join(home, ".local", "share"), folder);
 }
 
-function parsePort(text: string | undefined): number {
-  if (!text) return DEFAULT_PORT;
+function parsePort(text: string | undefined, fallback: number): number {
+  if (!text) return fallback;
   const port = Number(text);
   if (!/^\d+$/.test(text) || port < 1024 || port > 65535) {
     throw new Error("TAMARINDO_PORT must be a whole number from 1024 to 65535");

@@ -1,8 +1,10 @@
 {
   "name": "tamarindo",
   "version": "0.1.0",
+  "description": "Local desktop companion: notes, pomodoro and work time",
   "private": true,
   "type": "module",
+  "main": "dist/build/desktop/main.js",
   "engines": {
     "node": ">=24"
   },
@@ -10,12 +12,17 @@
     "dev": "node --watch --watch-preserve-output src/server/main.ts --dev",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p src/desktop/page --noEmit",
+    "build": "node -e \"fs.rmSync('dist/build',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && tsc -p src/desktop/page",
+    "desktop": "npm run build && electron .",
+    "package:linux": "npm run build && electron-builder --linux"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.6.0",
     "@types/express": "^5.0.6",
     "@types/node": "^24.19.5",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   },

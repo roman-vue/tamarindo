@@ -1,0 +1,31 @@
+appId: co.tamarindo.desktop
+productName: Tamarindo
+directories:
+  output: dist/package
+files:
+  - package.json
+  - dist/build/**
+  - src/desktop/page/index.html
+  - src/desktop/page/style.css
+  - src/desktop/assets/tamarindo.json
+  - src/desktop/assets/tamarindo.png
+  - src/desktop/assets/icon.png
+asar: true
+npmRebuild: false
+electronLanguages: [en-US, es]
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+# The old tool set adds --no-sandbox to the menu entry.
+toolsets:
+  appimage: 1.0.3
+linux:
+  target: AppImage
+  category: Utility
+  executableName: tamarindo
+  icon: src/desktop/assets/icon.png
+  artifactName: tamarindo-${version}-${arch}.AppImage
+publish: null

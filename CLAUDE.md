@@ -34,7 +34,9 @@ Compañero de escritorio local: notas, pomodoro y registro de jornada. Un servid
 - Usa una base de datos temporal, nunca la real.
 
 ## Comandos
-- `npm run dev`: servidor local con datos de desarrollo, nunca los reales; se reinicia al cambiar el código.
+- `npm run dev`: servidor local con datos de desarrollo, nunca los reales, en el puerto 4781; se reinicia al cambiar el código.
+- `npm run desktop`: compila y abre la ventana en desarrollo. Levanta su propio servidor en el 4781, así que no corre a la vez que `npm run dev`.
+- `npm run package:linux`: genera el AppImage en `dist/package/`. Usa los datos reales y el puerto 4780.
 - `npm run test:watch`: tests en modo watch.
 - `npm test`: todos los tests, una vez.
 - `npm run typecheck`: revisa los tipos.

@@ -125,8 +125,13 @@ describe("configuration", () => {
     expect(read({ XDG_DATA_HOME: "/data" }, true).dataDir).toBe("/data/tamarindo-dev");
   });
 
-  it("can change the port, the folder and the allowed origins", () => {
+  it("uses another port in development", () => {
     expect(read({}).port).toBe(4780);
+    expect(read({}, true).port).toBe(4781);
+    expect(read({ TAMARINDO_PORT: "5000" }, true).port).toBe(5000);
+  });
+
+  it("can change the port, the folder and the allowed origins", () => {
     expect(
       read({
         TAMARINDO_PORT: "5000",
