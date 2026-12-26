@@ -1,0 +1,37 @@
+# Tamarindo
+
+Compañero de escritorio local: notas, pomodoro y registro de jornada. Un servidor local con varios clientes: la ventana de Electron y cualquier IA por MCP.
+
+- Este repo es el proyecto **Tamarindo**, aunque la carpeta sea un worktree con otra ruta.
+- Plan completo: `docs/plan.md`. Lee la sección de tu tarea antes de proponer cambios. Si algo contradice el plan, pregunta.
+
+## Stack
+- TypeScript estricto, Node.js, SQLite, Vitest, SDK oficial de MCP, Electron.
+- Framework HTTP: sin decidir entre Express y NestJS. No instales ninguno hasta que Roman lo confirme.
+
+## Arquitectura
+- `src/core`: reglas de negocio. No importa Electron, ni HTTP, ni MCP.
+- `src/db`: esquema y repositorios. Solo el servidor abre la base de datos.
+- `src/server`: API y `/mcp`. Los dos llaman a los servicios de `core`; no repiten reglas.
+- `src/desktop`: ventana y personaje. Habla con el servidor solo por HTTP.
+
+## Reglas que no se rompen
+- Fechas guardadas en UTC. El día de una jornada se decide con la hora local (America/Bogota en los tests).
+- Horas extra y ánimo se calculan; no se guardan.
+- Máximo un pomodoro y una jornada activos a la vez.
+- El servidor escucha solo en `127.0.0.1`, exige token y valida `Host` y `Origin`.
+- La IA no puede archivar notas ni cambiar la jornada.
+- No registrar teclas ni capturas. No escribir en los logs el contenido de las notas ni el token.
+- En los textos es "compañero", nunca "mascota".
+
+## Tests
+- Cada regla de negocio lleva su test. Los casos de horas extra están en `docs/plan.md`.
+- Un bug se arregla empezando por un test que falle.
+- No cambies un test solo para que pase.
+- Usa una base de datos temporal, nunca la real.
+
+## Comandos
+Todavía no existen. Al crear `package.json`, define `dev`, `test` y `typecheck`, y anótalos aquí.
+
+## Alcance
+Solo la v1 del plan. Las ideas nuevas van a "Después"; no se programan.
