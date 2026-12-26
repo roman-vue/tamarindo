@@ -1,3 +1,4 @@
+import type { Clock } from "./clock.ts";
 import { NotFoundError, ValidationError } from "./errors.ts";
 
 // All dates are UTC ISO 8601 strings.
@@ -29,8 +30,6 @@ export interface NotesRepository {
   searchActive(text: string): Note[];
   save(note: Note): void;
 }
-
-export type Clock = () => Date;
 
 export type NotesService = ReturnType<typeof createNotesService>;
 
