@@ -1,0 +1,73 @@
+import express, { type Express, type RequestHandler } from "express";
+import type { NotesService } from "../core/notes.ts";
+import type { PomodorosService } from "../core/pomodoros.ts";
+import type { WorkdayService } from "../core/workday.ts";
+import { createErrorHandler, HttpError, routeNotFound } from "./errors.ts";
+import type { Logger } from "./logger.ts";
+import { createNotesRoutes } from "./routes/notes.ts";
+import { createPomodorosRoutes } from "./routes/pomodoros.ts";
+import { createWorkdayRoutes } from "./routes/workday.ts";
+import { checkHost, checkOrigin, requireToken } from "./security.ts";
+
+const BODY_LIMIT_BYTES = 100 * 1024;
+
+export interface AppOptions {
+  notes: NotesService;
+  pomodoros: PomodorosService;
+  workday: WorkdayService;
+  token: string;
+  allowedOrigins: readonly string[];
+  logger: Logger;
+}
+
+export function createApp(options: AppOptions): Express {
+  const app = express();
+  app.disable("x-powered-by");
+
+  // The order matters: nothing reads the body before the token is checked.
+  app.use(logRequests(options.logger));
+  app.use(checkHost);
+  app.use(checkOrigin(options.allowedOrigins));
+  app.get("/health", (_req, res) => {
+    res.json({ status: "ok" });
+  });
+  app.use(requireToken(options.token));
+  app.use(requireJson);
+  app.use(express.json({ limit: BODY_LIMIT_BYTES }));
+
+  // Mounted without a prefix, so the log always has the full route pattern.
+  app.use(createNotesRoutes(options.notes));
+  app.use(createPomodorosRoutes(options.pomodoros));
+  app.use(createWorkdayRoutes(options.workday));
+
+  app.use(routeNotFound);
+  app.use(createErrorHandler(options.logger));
+  return app;
+}
+
+// Express skips other body types, and then the optional fields would be ignored.
+const requireJson: RequestHandler = (req, _res, next) => {
+  const hasBody =
+    req.headers["transfer-encoding"] !== undefined || Number(req.headers["content-length"]) > 0;
+  if (hasBody && !req.is("application/json")) {
+    throw new HttpError(415, "UNSUPPORTED_MEDIA_TYPE", "The body must be application/json");
+  }
+  next();
+};
+
+function logRequests(logger: Logger): RequestHandler {
+  return (req, res, next) => {
+    const start = performance.now();
+    res.once("close", () => {
+      // The pattern, not the URL: a search has the text of notes in it.
+      const route = (req.route as { path: string } | undefined)?.path ?? null;
+      logger.info("request", {
+        method: req.method,
+        route,
+        status: res.statusCode,
+        durationMs: Math.round(performance.now() - start),
+      });
+    });
+    next();
+  };
+}

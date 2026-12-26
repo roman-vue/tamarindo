@@ -4,7 +4,7 @@ import { calculateOvertime, type OvertimeReport } from "./overtime.ts";
 import { addDays, isLocalDate, startOfDay, validateTimeZone } from "./time-zone.ts";
 
 // "update" is what the user sees as "actualización".
-const SESSION_KINDS = ["normal", "update"] as const;
+export const SESSION_KINDS = ["normal", "update"] as const;
 
 export type WorkSessionKind = (typeof SESSION_KINDS)[number];
 

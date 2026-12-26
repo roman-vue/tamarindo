@@ -1,0 +1,94 @@
+import { once } from "node:events";
+import { closeSync, mkdirSync, openSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+import type { Clock } from "../core/clock.ts";
+import { createNotesService } from "../core/notes.ts";
+import { createPomodorosService } from "../core/pomodoros.ts";
+import { createWorkdayService } from "../core/workday.ts";
+import { openDatabase } from "../db/database.ts";
+import { createNotesRepository } from "../db/notes-repository.ts";
+import { createPomodorosRepository } from "../db/pomodoros-repository.ts";
+import { createWorkdayRepository } from "../db/workday-repository.ts";
+import { createApp } from "./app.ts";
+import type { Config } from "./config.ts";
+import type { Logger } from "./logger.ts";
+import { loadToken } from "./token.ts";
+
+const HOST = "127.0.0.1";
+const DEFAULT_GRACE_MS = 5_000;
+
+export interface ServerOptions extends Config {
+  timeZone: string;
+  logger: Logger;
+  clock?: Clock;
+  /** How long to wait for active requests when closing. */
+  graceMs?: number;
+}
+
+export interface RunningServer {
+  port: number;
+  /** Safe to call more than once. */
+  close(): Promise<void>;
+}
+
+export async function startServer(options: ServerOptions): Promise<RunningServer> {
+  const { dataDir, logger, graceMs = DEFAULT_GRACE_MS } = options;
+  const server = createServer();
+
+  // Takes the port first: if another copy is running, this one must not touch
+  // its database.
+  server.listen(options.port, HOST);
+  await once(server, "listening");
+
+  let db: DatabaseSync | undefined;
+  let closing: Promise<void> | undefined;
+  try {
+    // No await from here on, so no request can arrive before the app is ready.
+    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    const token = loadToken(dataDir);
+    db = openPrivateDatabase(join(dataDir, "tamarindo.db"));
+    const app = createApp({
+      notes: createNotesService(createNotesRepository(db), options.clock),
+      pomodoros: createPomodorosService(createPomodorosRepository(db), options.clock),
+      workday: createWorkdayService(createWorkdayRepository(db), options.timeZone, options.clock),
+      token,
+      allowedOrigins: options.allowedOrigins,
+      logger,
+    });
+    server.on("request", (req, res) => {
+      // A kept-alive connection would delay the shutdown after its last response.
+      res.once("close", () => {
+        if (closing) setImmediate(() => server.closeIdleConnections());
+      });
+      app(req, res);
+    });
+  } catch (error) {
+    server.close();
+    db?.close();
+    throw error;
+  }
+
+  const openDb = db;
+  async function shutdown(): Promise<void> {
+    const closed = once(server, "close");
+    server.close();
+    const timer = setTimeout(() => server.closeAllConnections(), graceMs);
+    await closed;
+    clearTimeout(timer);
+    openDb.close();
+    logger.info("server_stopped");
+  }
+
+  const { port } = server.address() as AddressInfo;
+  logger.info("server_started", { host: HOST, port, dataDir });
+  return { port, close: () => (closing ??= shutdown()) };
+}
+
+// SQLite would create the file with the default permissions.
+function openPrivateDatabase(path: string): DatabaseSync {
+  closeSync(openSync(path, "a", 0o600));
+  return openDatabase(path);
+}

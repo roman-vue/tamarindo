@@ -6,8 +6,8 @@ Compañero de escritorio local: notas, pomodoro y registro de jornada. Un servid
 - Plan completo: `docs/plan.md`. Lee la sección de tu tarea antes de proponer cambios. Si algo contradice el plan, pregunta.
 
 ## Stack
-- TypeScript estricto, Node.js, SQLite, Vitest, SDK oficial de MCP, Electron.
-- Framework HTTP: sin decidir entre Express y NestJS. No instales ninguno hasta que Roman lo confirme.
+- TypeScript estricto, Node.js, Express, SQLite, Vitest, SDK oficial de MCP, Electron.
+- Framework HTTP: Express. Usa menos memoria, arranca más rápido y las reglas ya viven en `src/core`.
 
 ## Arquitectura
 - `src/core`: reglas de negocio. No importa Electron, ni HTTP, ni MCP.
@@ -34,7 +34,8 @@ Compañero de escritorio local: notas, pomodoro y registro de jornada. Un servid
 - Usa una base de datos temporal, nunca la real.
 
 ## Comandos
-- `npm run dev`: tests en modo watch, hasta que exista el servidor.
+- `npm run dev`: servidor local con datos de desarrollo, nunca los reales; se reinicia al cambiar el código.
+- `npm run test:watch`: tests en modo watch.
 - `npm test`: todos los tests, una vez.
 - `npm run typecheck`: revisa los tipos.
 
