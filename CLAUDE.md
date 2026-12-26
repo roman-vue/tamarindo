@@ -24,6 +24,9 @@ Compañero de escritorio local: notas, pomodoro y registro de jornada. Un servid
 - No registrar teclas ni capturas. No escribir en los logs el contenido de las notas ni el token.
 - En los textos es "compañero", nunca "mascota".
 
+## Idioma
+- Código, comentarios y nombres de tests en inglés.
+
 ## Tests
 - Cada regla de negocio lleva su test. Los casos de horas extra están en `docs/plan.md`.
 - Un bug se arregla empezando por un test que falle.
@@ -31,7 +34,9 @@ Compañero de escritorio local: notas, pomodoro y registro de jornada. Un servid
 - Usa una base de datos temporal, nunca la real.
 
 ## Comandos
-Todavía no existen. Al crear `package.json`, define `dev`, `test` y `typecheck`, y anótalos aquí.
+- `npm run dev`: tests en modo watch, hasta que exista el servidor.
+- `npm test`: todos los tests, una vez.
+- `npm run typecheck`: revisa los tipos.
 
 ## Alcance
 Solo la v1 del plan. Las ideas nuevas van a "Después"; no se programan.

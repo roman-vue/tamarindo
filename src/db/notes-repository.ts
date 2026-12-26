@@ -1,0 +1,75 @@
+import type { DatabaseSync } from "node:sqlite";
+import type { Note, NotesRepository } from "../core/notes.ts";
+
+interface NoteRow {
+  id: number;
+  content: string;
+  tags: string;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+}
+
+export function createNotesRepository(db: DatabaseSync): NotesRepository {
+  const insert = db.prepare(`
+    INSERT INTO notes (content, tags, created_at, updated_at, archived_at)
+    VALUES (?, ?, ?, ?, ?)
+  `);
+  const findById = db.prepare("SELECT * FROM notes WHERE id = ?");
+  const listActive = db.prepare(`
+    SELECT * FROM notes WHERE archived_at IS NULL
+    ORDER BY created_at DESC, id DESC
+  `);
+  // instr instead of LIKE, so "%" and "_" are plain text.
+  const searchActive = db.prepare(`
+    SELECT * FROM notes
+    WHERE archived_at IS NULL AND instr(fold_text(content), fold_text(?)) > 0
+    ORDER BY created_at DESC, id DESC
+  `);
+  const save = db.prepare(`
+    UPDATE notes SET content = ?, tags = ?, updated_at = ?, archived_at = ?
+    WHERE id = ?
+  `);
+
+  return {
+    insert(note) {
+      const { lastInsertRowid } = insert.run(
+        note.content,
+        JSON.stringify(note.tags),
+        note.createdAt,
+        note.updatedAt,
+        note.archivedAt,
+      );
+      return { ...note, id: Number(lastInsertRowid) };
+    },
+
+    findById(id) {
+      const row = findById.get(id);
+      return row ? toNote(row) : null;
+    },
+
+    listActive() {
+      return listActive.all().map(toNote);
+    },
+
+    searchActive(text) {
+      return searchActive.all(text).map(toNote);
+    },
+
+    save(note) {
+      save.run(note.content, JSON.stringify(note.tags), note.updatedAt, note.archivedAt, note.id);
+    },
+  };
+}
+
+function toNote(value: unknown): Note {
+  const row = value as NoteRow;
+  return {
+    id: row.id,
+    content: row.content,
+    tags: JSON.parse(row.tags) as string[],
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    archivedAt: row.archived_at,
+  };
+}
