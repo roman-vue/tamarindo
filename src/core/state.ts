@@ -6,7 +6,12 @@ import type { WorkdayService, WorkSession } from "./workday.ts";
 export interface CurrentState {
   mood: Mood;
   pomodoro: CurrentPomodoro | null;
-  workday: { enabled: boolean; session: WorkSession | null };
+  workday: {
+    enabled: boolean;
+    session: WorkSession | null;
+    /** Always false when workday tracking is off. */
+    outsideSchedule: boolean;
+  };
 }
 
 export type StateService = ReturnType<typeof createStateService>;
@@ -20,15 +25,16 @@ export function createStateService(
     current(): CurrentState {
       const { enabled } = workday.status();
       const session = enabled ? workday.current() : null;
+      const outsideSchedule = enabled && workday.isOutsideSchedule();
       const pomodoro = pomodoros.current();
       const mood = calculateMood({
         now: clock(),
         hasActivePomodoro: pomodoro !== null,
         lastFinishedAt: pomodoros.lastFinished()?.endedAt ?? null,
         session,
-        isOutsideSchedule: enabled && workday.isOutsideSchedule(),
+        isOutsideSchedule: outsideSchedule,
       });
-      return { mood, pomodoro, workday: { enabled, session } };
+      return { mood, pomodoro, workday: { enabled, session, outsideSchedule } };
     },
   };
 }

@@ -13,7 +13,7 @@ Compañero de escritorio local: notas, pomodoro y registro de jornada. Un servid
 - `src/core`: reglas de negocio. No importa Electron, ni HTTP, ni MCP.
 - `src/db`: esquema y repositorios. Solo el servidor abre la base de datos.
 - `src/server`: API y `/mcp`. Los dos llaman a los servicios de `core`; no repiten reglas.
-- `src/desktop`: ventana y personaje. Habla con el servidor solo por HTTP.
+- `src/desktop`: ventana y personaje. Lee y cambia datos solo por HTTP; `onChange` del servidor solo le avisa qué cambió.
 
 ## Reglas que no se rompen
 - Fechas guardadas en UTC. El día de una jornada se decide con la hora local (America/Bogota en los tests).

@@ -15,15 +15,30 @@ const CONTENT_SECURITY_POLICY = [
   "frame-ancestors 'none'",
 ].join("; ");
 
+const pageFile = (name: string, type: string) => ({ path: `src/desktop/page/${name}`, type });
+const scriptFile = (name: string) => ({
+  path: `dist/build/desktop/page/${name}`,
+  type: "text/javascript",
+});
+const HTML = "text/html; charset=utf-8";
+const CSS = "text/css; charset=utf-8";
+
 // A fixed list, so no URL can reach any other file.
 const FILES: Record<string, { path: string; type: string }> = {
-  "/": { path: "src/desktop/page/index.html", type: "text/html; charset=utf-8" },
-  "/style.css": { path: "src/desktop/page/style.css", type: "text/css; charset=utf-8" },
-  "/page.js": { path: "dist/build/desktop/page/page.js", type: "text/javascript" },
-  "/sprite-player.js": {
-    path: "dist/build/desktop/page/sprite-player.js",
-    type: "text/javascript",
-  },
+  "/": pageFile("index.html", HTML),
+  "/style.css": pageFile("style.css", CSS),
+  "/page.js": scriptFile("page.js"),
+  "/sprite-player.js": scriptFile("sprite-player.js"),
+  "/drag.js": scriptFile("drag.js"),
+  "/panel.html": pageFile("panel.html", HTML),
+  "/panel.css": pageFile("panel.css", CSS),
+  "/panel.js": scriptFile("panel.js"),
+  "/countdown.js": scriptFile("countdown.js"),
+  "/format.js": scriptFile("format.js"),
+  "/schedule-form.js": scriptFile("schedule-form.js"),
+  "/bubble.html": pageFile("bubble.html", HTML),
+  "/bubble.css": pageFile("bubble.css", CSS),
+  "/bubble.js": scriptFile("bubble.js"),
   "/assets/tamarindo.json": {
     path: "src/desktop/assets/tamarindo.json",
     type: "application/json",

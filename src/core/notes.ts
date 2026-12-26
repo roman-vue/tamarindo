@@ -1,3 +1,4 @@
+import { ignoreChanges, type OnChange } from "./changes.ts";
 import type { Clock } from "./clock.ts";
 import { NotFoundError, ValidationError } from "./errors.ts";
 
@@ -35,7 +36,11 @@ export interface NotesRepository {
 
 export type NotesService = ReturnType<typeof createNotesService>;
 
-export function createNotesService(repository: NotesRepository, clock: Clock = () => new Date()) {
+export function createNotesService(
+  repository: NotesRepository,
+  clock: Clock = () => new Date(),
+  onChange: OnChange = ignoreChanges,
+) {
   const now = () => clock().toISOString();
 
   function getExisting(id: number): Note {
@@ -47,13 +52,15 @@ export function createNotesService(repository: NotesRepository, clock: Clock = (
   return {
     create(input: CreateNoteInput): Note {
       const timestamp = now();
-      return repository.insert({
+      const note = repository.insert({
         content: normalizeContent(input.content),
         tags: normalizeTags(input.tags ?? []),
         createdAt: timestamp,
         updatedAt: timestamp,
         archivedAt: null,
       });
+      onChange("notes");
+      return note;
     },
 
     list(): Note[] {
@@ -82,6 +89,7 @@ export function createNotesService(repository: NotesRepository, clock: Clock = (
         updatedAt: now(),
       };
       repository.save(updated);
+      onChange("notes");
       return updated;
     },
 
@@ -90,6 +98,7 @@ export function createNotesService(repository: NotesRepository, clock: Clock = (
       if (note.archivedAt !== null) return note;
       const archived: Note = { ...note, archivedAt: now() };
       repository.save(archived);
+      onChange("notes");
       return archived;
     },
   };

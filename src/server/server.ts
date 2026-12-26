@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import type { OnChange } from "../core/changes.ts";
 import type { Clock } from "../core/clock.ts";
 import { createNotesService } from "../core/notes.ts";
 import { createPomodorosService } from "../core/pomodoros.ts";
@@ -27,6 +28,8 @@ export interface ServerOptions extends Config {
   timeZone: string;
   logger: Logger;
   clock?: Clock;
+  /** Tells the process that runs the server about every saved change. */
+  onChange?: OnChange;
   /** How long to wait for active requests when closing. */
   graceMs?: number;
 }
@@ -38,7 +41,7 @@ export interface RunningServer {
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
-  const { dataDir, logger, timeZone, clock, graceMs = DEFAULT_GRACE_MS } = options;
+  const { dataDir, logger, timeZone, clock, onChange, graceMs = DEFAULT_GRACE_MS } = options;
   const server = createServer();
 
   // Takes the port first: if another copy is running, this one must not touch
@@ -54,9 +57,14 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     const token = loadToken(dataDir);
     const mcpToken = loadToken(dataDir, "mcp-token");
     db = openPrivateDatabase(join(dataDir, "tamarindo.db"));
-    const notes = createNotesService(createNotesRepository(db), clock);
-    const pomodoros = createPomodorosService(createPomodorosRepository(db), clock);
-    const workday = createWorkdayService(createWorkdayRepository(db), timeZone, clock);
+    const notes = createNotesService(createNotesRepository(db), clock, onChange);
+    const pomodoros = createPomodorosService(createPomodorosRepository(db), clock, onChange);
+    const workday = createWorkdayService(
+      createWorkdayRepository(db),
+      timeZone,
+      clock,
+      onChange,
+    );
     const state = createStateService(pomodoros, workday, clock);
     const summary = createSummaryService(notes, pomodoros, workday, timeZone, clock);
     const services = { notes, pomodoros, workday, state, summary };

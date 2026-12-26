@@ -1,3 +1,4 @@
+import { ignoreChanges, type OnChange } from "./changes.ts";
 import type { Clock } from "./clock.ts";
 import { ConflictError, NotFoundError, ValidationError } from "./errors.ts";
 
@@ -40,12 +41,14 @@ export type PomodorosService = ReturnType<typeof createPomodorosService>;
 export function createPomodorosService(
   repository: PomodorosRepository,
   clock: Clock = () => new Date(),
+  onChange: OnChange = ignoreChanges,
 ) {
   function end(status: "finished" | "cancelled"): Pomodoro {
     const active = repository.findActive();
     if (!active) throw new NotFoundError("There is no active pomodoro");
     const ended: Pomodoro = { ...active, status, endedAt: clock().toISOString() };
     repository.save(ended);
+    onChange(`pomodoro_${status}`);
     return ended;
   }
 
@@ -56,13 +59,15 @@ export function createPomodorosService(
       if (repository.findActive()) {
         throw new ConflictError("There is already an active pomodoro");
       }
-      return repository.insert({
+      const pomodoro = repository.insert({
         task,
         plannedMinutes,
         startedAt: clock().toISOString(),
         endedAt: null,
         status: "active",
       });
+      onChange("pomodoro_started");
+      return pomodoro;
     },
 
     finish(): Pomodoro {

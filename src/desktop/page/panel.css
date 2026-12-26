@@ -1,0 +1,248 @@
+:root {
+  --ink: #1f2a24;
+  --paper: #fbf7ee;
+  --brand: #8a4b2a;
+  --focus: #2f6b4f;
+  --overtime: #e39a3b;
+  --line: color-mix(in srgb, var(--ink) 18%, var(--paper));
+  --quiet: color-mix(in srgb, var(--ink) 75%, var(--paper));
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 14px/1.4 system-ui, sans-serif;
+  user-select: none;
+}
+
+#content {
+  padding: 12px 16px 16px;
+  border: 2px solid var(--ink);
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+h1 {
+  flex: 1;
+  margin: 0;
+  color: var(--brand);
+  font-size: 16px;
+}
+
+h2 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+p {
+  margin: 0 0 10px;
+}
+
+section {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+main:not(#view-main) {
+  margin-top: 12px;
+}
+
+#message {
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+input,
+button {
+  min-height: 32px;
+  border: 1px solid var(--quiet);
+  border-radius: 6px;
+  background: white;
+  color: inherit;
+  font: inherit;
+}
+
+input {
+  width: 100%;
+  padding: 4px 8px;
+  user-select: text;
+}
+
+input::placeholder {
+  color: var(--quiet);
+  opacity: 1;
+}
+
+input[type="checkbox"] {
+  flex: none;
+  width: 16px;
+  min-height: 16px;
+  margin: 0;
+  accent-color: var(--focus);
+}
+
+button {
+  padding: 4px 12px;
+  background: transparent;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--line);
+}
+
+button.primary {
+  border-color: var(--focus);
+  background: var(--focus);
+  color: var(--paper);
+  font-weight: 600;
+}
+
+button.primary:hover {
+  background: color-mix(in srgb, var(--focus) 85%, var(--ink));
+}
+
+button.icon {
+  width: 32px;
+  padding: 0;
+  border-color: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.quiet {
+  color: var(--quiet);
+}
+
+#search {
+  margin-top: 8px;
+}
+
+#notes {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+#notes li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+#notes span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#notes button {
+  min-height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+#no-notes {
+  margin: 8px 0 0;
+}
+
+#minutes {
+  flex: none;
+  width: 60px;
+}
+
+.focus,
+.overtime {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.focus span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#time-left {
+  color: var(--focus);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.overtime strong {
+  text-align: right;
+}
+
+.overtime.some strong {
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--overtime);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+fieldset {
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  padding: 0;
+  margin-bottom: 8px;
+}
+
+#settings-form > .row {
+  margin-top: 12px;
+}
+
+.day {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 100px 100px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+/* The field is narrow: the hours can still be typed. */
+.day input::-webkit-calendar-picker-indicator {
+  display: none;
+}
+
+#finish-time {
+  margin-bottom: 10px;
+}

@@ -1,0 +1,50 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  color: #1f2a24;
+  font: 600 14px/1.3 system-ui, sans-serif;
+}
+
+#text {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 8px 10px;
+  border: 2px solid #1f2a24;
+  border-radius: 10px;
+  background: #fbf7ee;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* A square turned 45 degrees: only its two outer sides have a border. */
+#tail {
+  flex: none;
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  margin: -7px 0 3px -6px;
+  border: solid #1f2a24;
+  border-width: 0 2px 2px 0;
+  background: #fbf7ee;
+  rotate: 45deg;
+}
+
+body.below {
+  flex-direction: column-reverse;
+}
+
+body.below #tail {
+  margin: 3px 0 -7px -6px;
+  border-width: 2px 0 0 2px;
+}

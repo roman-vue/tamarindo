@@ -1,3 +1,4 @@
+import { ignoreChanges, type OnChange } from "./changes.ts";
 import type { Clock } from "./clock.ts";
 import { ConflictError, DisabledError, NotFoundError, ValidationError } from "./errors.ts";
 import {
@@ -61,6 +62,8 @@ export interface WorkTotals {
 
 export interface WorkdayRepository {
   isEnabled(): boolean;
+  /** Whether the user ever turned tracking on or off. */
+  isAnswered(): boolean;
   /** Saves the schedule and turns tracking on, or does nothing if it fails. */
   enable(schedule: ScheduleDay[]): void;
   disable(): void;
@@ -80,6 +83,7 @@ export function createWorkdayService(
   repository: WorkdayRepository,
   timeZone: string,
   clock: Clock = () => new Date(),
+  onChange: OnChange = ignoreChanges,
 ) {
   validateTimeZone(timeZone);
 
@@ -108,10 +112,24 @@ export function createWorkdayService(
     /** Works even when tracking is off. */
     status,
 
+    /** False until the user decides whether to track the workday. */
+    isAnswered(): boolean {
+      return repository.isAnswered();
+    },
+
+    /** Saves that the user does not want tracking, so nobody asks again. */
+    decline(): WorkdayStatus {
+      if (repository.isEnabled()) throw new ConflictError("Workday tracking is already on");
+      repository.disable();
+      onChange("workday");
+      return status();
+    },
+
     enable(schedule: ScheduleDay[]): WorkdayStatus {
       const normalized = normalizeSchedule(schedule);
       if (repository.isEnabled()) throw new ConflictError("Workday tracking is already on");
       repository.enable(normalized);
+      onChange("workday");
       return status();
     },
 
@@ -121,12 +139,14 @@ export function createWorkdayService(
         throw new ConflictError("Finish the active work session before turning tracking off");
       }
       repository.disable();
+      onChange("workday");
       return status();
     },
 
     setSchedule(schedule: ScheduleDay[]): WorkdayStatus {
       requireEnabled();
       repository.replaceSchedule(normalizeSchedule(schedule));
+      onChange("workday");
       return status();
     },
 
@@ -136,7 +156,13 @@ export function createWorkdayService(
       if (repository.findActiveSession()) {
         throw new ConflictError("There is already an active work session");
       }
-      return repository.insertSession({ kind, startedAt: clock().toISOString(), endedAt: null });
+      const session = repository.insertSession({
+        kind,
+        startedAt: clock().toISOString(),
+        endedAt: null,
+      });
+      onChange("workday");
+      return session;
     },
 
     finish(input: FinishWorkInput = {}): WorkSession {
@@ -153,6 +179,7 @@ export function createWorkdayService(
 
       const finished: WorkSession = { ...active, endedAt: end.toISOString() };
       repository.saveSession(finished);
+      onChange("workday");
       return finished;
     },
 

@@ -1,0 +1,27 @@
+const { contextBridge, ipcRenderer } = require("electron") as typeof import("electron");
+
+// One small function for each action. Their types are in PanelBridge.
+// The main process checks every input, so here they are unknown.
+contextBridge.exposeInMainWorld("panel", {
+  load: () => ipcRenderer.invoke("panel:load"),
+  findNotes: (text: unknown) => ipcRenderer.invoke("panel:find-notes", text),
+  createNote: (content: unknown) => ipcRenderer.invoke("panel:create-note", content),
+  archiveNote: (id: unknown) => ipcRenderer.invoke("panel:archive-note", id),
+  saveDraft: (text: unknown) => ipcRenderer.invoke("panel:save-draft", text),
+  startPomodoro: (input: unknown) => ipcRenderer.invoke("panel:start-pomodoro", input),
+  finishPomodoro: () => ipcRenderer.invoke("panel:finish-pomodoro"),
+  cancelPomodoro: () => ipcRenderer.invoke("panel:cancel-pomodoro"),
+  startWork: (kind: unknown) => ipcRenderer.invoke("panel:start-work", kind),
+  finishWork: () => ipcRenderer.invoke("panel:finish-work"),
+  finishWorkAt: (endedAt: unknown) => ipcRenderer.invoke("panel:finish-work-at", endedAt),
+  keepWorking: () => ipcRenderer.invoke("panel:keep-working"),
+  declineWorkday: () => ipcRenderer.invoke("panel:decline-workday"),
+  enableWorkday: (schedule: unknown) => ipcRenderer.invoke("panel:enable-workday", schedule),
+  saveSchedule: (schedule: unknown) => ipcRenderer.invoke("panel:save-schedule", schedule),
+  disableWorkday: () => ipcRenderer.invoke("panel:disable-workday"),
+  fit: (height: unknown) => ipcRenderer.invoke("panel:fit", height),
+  close: () => ipcRenderer.invoke("panel:close"),
+  onChange(listener: () => void): void {
+    ipcRenderer.on("panel:changed", () => listener());
+  },
+});

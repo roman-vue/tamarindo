@@ -163,5 +163,9 @@ it("is only happy or calm when tracking is off", () => {
   finishPomodoro("20:00", "20:25");
   expect(moodAt("20:30")).toBe("happy");
   expect(moodAt("23:59")).toBe("calm");
-  expect(state.current().workday).toEqual({ enabled: false, session: null });
+  expect(state.current().workday).toEqual({
+    enabled: false,
+    session: null,
+    outsideSchedule: false,
+  });
 });

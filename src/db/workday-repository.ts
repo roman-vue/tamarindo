@@ -61,9 +61,13 @@ export function createWorkdayRepository(db: DatabaseSync): WorkdayRepository {
   }
 
   return {
-    // No row means that the user never turned it on.
     isEnabled() {
       return getSetting.get(TRACKING_KEY)?.["value"] === "on";
+    },
+
+    // No row means that the user never decided.
+    isAnswered() {
+      return getSetting.get(TRACKING_KEY) !== undefined;
     },
 
     enable(schedule) {

@@ -4,6 +4,6 @@
     "lib": ["es2024", "dom", "dom.iterable"],
     "types": []
   },
-  "include": ["page.ts"],
+  "include": ["page.ts", "panel.ts", "bubble.ts"],
   "exclude": []
 }

@@ -1,10 +1,13 @@
 import { Router } from "express";
-import type { WorkdayService, WorkdayStatus } from "../../core/workday.ts";
+import type { WorkdayService } from "../../core/workday.ts";
 import { sendData } from "../responses.ts";
 import { finishWorkBody, overtimeQuery, scheduleBody, startWorkBody } from "../validation.ts";
 
 export function createWorkdayRoutes(workday: WorkdayService): Router {
   const router = Router();
+  const currentSettings = () => ({
+    workday: { enabled: workday.status().enabled, answered: workday.isAnswered() },
+  });
 
   router.post("/workday/start", (req, res) => {
     sendData(res, workday.start(startWorkBody.parse(req.body ?? {})), 201);
@@ -24,16 +27,23 @@ export function createWorkdayRoutes(workday: WorkdayService): Router {
   });
 
   router.get("/settings", (_req, res) => {
-    sendData(res, toSettings(workday.status()));
+    sendData(res, currentSettings());
   });
 
   router.post("/settings/workday/enable", (req, res) => {
     const { schedule } = scheduleBody.parse(req.body ?? {});
-    sendData(res, toSettings(workday.enable(schedule)));
+    workday.enable(schedule);
+    sendData(res, currentSettings());
   });
 
   router.post("/settings/workday/disable", (_req, res) => {
-    sendData(res, toSettings(workday.disable()));
+    workday.disable();
+    sendData(res, currentSettings());
+  });
+
+  router.post("/settings/workday/decline", (_req, res) => {
+    workday.decline();
+    sendData(res, currentSettings());
   });
 
   router.get("/overtime", (req, res) => {
@@ -41,8 +51,4 @@ export function createWorkdayRoutes(workday: WorkdayService): Router {
   });
 
   return router;
-}
-
-function toSettings({ enabled }: WorkdayStatus) {
-  return { workday: { enabled } };
 }

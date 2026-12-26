@@ -1,0 +1,82 @@
+import { BrowserWindow, screen } from "electron";
+import { PAGE_URL } from "./page-protocol.ts";
+import { placePanel, type Rect } from "./placement.ts";
+import { floatingWindow, workAreaOf } from "./window.ts";
+
+export const PANEL_PAGE = `${PAGE_URL}panel.html`;
+
+const PANEL_WIDTH = 340;
+
+export type PanelWindow = ReturnType<typeof createPanelWindow>;
+
+/** The window only exists while the panel is open. */
+export function createPanelWindow(options: {
+  companion: BrowserWindow;
+  iconPath: string;
+  dev: boolean;
+}) {
+  const { companion, iconPath, dev } = options;
+  let window: BrowserWindow | undefined;
+  let height = 0;
+
+  function place(): void {
+    if (!window || height === 0) return;
+    const size = { width: PANEL_WIDTH, height };
+    window.setBounds(placePanel(companion.getBounds(), size, workAreaOf(companion)));
+  }
+
+  function open(): void {
+    if (window) {
+      if (window.isVisible()) window.focus();
+      return;
+    }
+    const created = new BrowserWindow({
+      ...floatingWindow("panel-preload.cjs", dev),
+      title: "Tamarindo",
+      icon: iconPath,
+      width: PANEL_WIDTH,
+      height: PANEL_WIDTH,
+      skipTaskbar: true,
+      backgroundColor: "#FBF7EE",
+    });
+    window = created;
+    height = 0;
+    created.on("closed", () => {
+      if (window === created) window = undefined;
+    });
+    void created.loadURL(PANEL_PAGE);
+  }
+
+  function close(): void {
+    const closing = window;
+    window = undefined;
+    closing?.destroy();
+  }
+
+  screen.on("display-metrics-changed", place);
+  screen.on("display-removed", place);
+
+  return {
+    open,
+    close,
+    toggle(): void {
+      if (window) close();
+      else open();
+    },
+    place,
+    /** The page calls it after drawing, so the window never shows up empty. */
+    fit(contentHeight: number): void {
+      if (!window) return;
+      height = contentHeight;
+      place();
+      if (!window.isVisible()) window.show();
+    },
+    notifyChange(): void {
+      window?.webContents.send("panel:changed");
+    },
+    bounds(): Rect | undefined {
+      return window?.isVisible() ? window.getBounds() : undefined;
+    },
+    contentsId: () => window?.webContents.id,
+  };
+}

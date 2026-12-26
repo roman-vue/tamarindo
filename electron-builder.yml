@@ -5,8 +5,8 @@ directories:
 files:
   - package.json
   - dist/build/**
-  - src/desktop/page/index.html
-  - src/desktop/page/style.css
+  - src/desktop/page/*.html
+  - src/desktop/page/*.css
   - src/desktop/assets/tamarindo.json
   - src/desktop/assets/tamarindo.png
   - src/desktop/assets/icon.png

@@ -1,0 +1,284 @@
+import { describe, expect, it, vi } from "vitest";
+import { ApiError, createApiClient } from "../../src/desktop/api-client.ts";
+import type { IpcEvent } from "../../src/desktop/ipc.ts";
+import { handleActions } from "../../src/desktop/ipc.ts";
+import { messagesFor } from "../../src/desktop/messages.ts";
+import { createPanelActions, explainPanelError } from "../../src/desktop/panel-actions.ts";
+import { suggestEnd } from "../../src/desktop/panel-data.ts";
+import { startTestServer } from "../helpers/test-server.ts";
+
+const TIME_ZONE = "America/Bogota";
+const MONDAY = { weekday: 1, startTime: "07:30", endTime: "17:00" };
+const PAGE = "tamarindo://app/panel.html";
+const messages = messagesFor("en");
+
+/** The real actions against a real server. Only the windows are missing. */
+async function setup({ unansweredSessionId = null as number | null } = {}) {
+  let now = new Date("2026-12-21T15:00:00.000Z");
+  const server = await startTestServer({ clock: () => now });
+  const fit = vi.fn();
+  const close = vi.fn();
+  const handlers = new Map<string, (event: IpcEvent, input?: unknown) => Promise<any>>();
+  const connect = (sessionId: number | null) =>
+    handleActions({
+      ipc: { handle: (channel, listener) => void handlers.set(channel, listener as never) },
+      page: { url: PAGE, contentsId: () => 1 },
+      actions: createPanelActions({
+        api: createApiClient(server.port, server.token),
+        locale: "en",
+        messages,
+        timeZone: TIME_ZONE,
+        unansweredSessionId: sessionId,
+        fit,
+        close,
+        now: () => now,
+      }),
+      describe: (channel, error) => {
+        const known = explainPanelError(channel, error);
+        return known ? messages.errors[known] : "unexpected";
+      },
+    });
+  connect(unansweredSessionId);
+
+  const frame = { url: PAGE };
+  const event: IpcEvent = { sender: { id: 1, mainFrame: frame }, senderFrame: frame };
+  const call = (name: string, input?: unknown) => handlers.get(`panel:${name}`)!(event, input);
+  return {
+    server,
+    call,
+    fit,
+    close,
+    /** What the app does when it starts again with an open session. */
+    restart: connect,
+    load: async () => (await call("load")).data,
+    setLocalTime: (time: string) => {
+      now = new Date(`2026-12-21T${time}-05:00`);
+    },
+  };
+}
+
+const failed = (error: keyof typeof messages.errors) => ({
+  ok: false,
+  error: messages.errors[error],
+});
+const DONE = { ok: true, data: null };
+
+describe("notes", () => {
+  it("shows only the last 5, and searches in all of them", async () => {
+    const { call } = await setup();
+    for (let i = 1; i <= 7; i++) await call("create-note", `Note ${i}`);
+    const contents = async (text: string) =>
+      (await call("find-notes", text)).data.map(({ content }: { content: string }) => content);
+    expect(await contents("")).toEqual(["Note 7", "Note 6", "Note 5", "Note 4", "Note 3"]);
+    expect(await contents("NOTE 1")).toEqual(["Note 1"]);
+  });
+
+  it("archives a note", async () => {
+    const { call } = await setup();
+    await call("create-note", "Old");
+    const [{ id }] = (await call("find-notes", "")).data;
+    expect(await call("archive-note", id)).toEqual(DONE);
+    expect((await call("find-notes", "")).data).toEqual([]);
+  });
+
+  it("keeps the draft until the note is saved", async () => {
+    const { call, load } = await setup();
+    await call("save-draft", "Half an id");
+    expect((await load()).draft).toBe("Half an id");
+    expect(await call("create-note", " ")).toEqual(failed("invalidNote"));
+    expect((await load()).draft).toBe("Half an id");
+    await call("create-note", "Half an idea");
+    expect((await load()).draft).toBe("");
+  });
+
+  it("keeps HTML as plain text", async () => {
+    const { call } = await setup();
+    const html = "<img src=x onerror=alert(1)>";
+    await call("create-note", html);
+    expect((await call("find-notes", "<img")).data).toEqual([{ id: 1, content: html }]);
+  });
+});
+
+describe("pomodoro", () => {
+  it("starts, finishes and cancels", async () => {
+    const { call, load } = await setup();
+    const input = { task: "Focus", plannedMinutes: 10 };
+    expect(await call("start-pomodoro", input)).toEqual(DONE);
+    expect((await load()).pomodoro).toMatchObject({ task: "Focus", remainingSeconds: 600 });
+    expect(await call("start-pomodoro", input)).toEqual(failed("pomodoroActive"));
+    expect(await call("finish-pomodoro")).toEqual(DONE);
+    expect(await call("finish-pomodoro")).toEqual(failed("notActive"));
+    await call("start-pomodoro", input);
+    expect(await call("cancel-pomodoro")).toEqual(DONE);
+    expect((await load()).pomodoro).toBeNull();
+  });
+
+  it.each([
+    { task: "", plannedMinutes: 25 },
+    { task: "Focus", plannedMinutes: 0 },
+    { task: "Focus", plannedMinutes: 181 },
+    { task: "Focus" },
+    { task: "Focus", plannedMinutes: 25, extra: true },
+  ])("explains the invalid input %j", async (input) => {
+    const { call } = await setup();
+    expect(await call("start-pomodoro", input)).toEqual(failed("invalidPomodoro"));
+  });
+});
+
+describe("first run and settings", () => {
+  it("asks once: a no is remembered", async () => {
+    const { call, load } = await setup();
+    expect(await load()).toMatchObject({ view: "welcome", workday: { enabled: false } });
+    expect(await call("decline-workday")).toEqual(DONE);
+    expect(await load()).toMatchObject({ view: "main", workday: { weekOvertime: null } });
+  });
+
+  it("can turn tracking on later, change the schedule and turn it off", async () => {
+    const { call, load } = await setup();
+    await call("decline-workday");
+    expect(await call("enable-workday", [])).toEqual(failed("invalidSchedule"));
+    expect(await call("enable-workday", [MONDAY])).toEqual(DONE);
+    const later = { ...MONDAY, endTime: "18:00" };
+    expect(await call("save-schedule", [later])).toEqual(DONE);
+    expect((await load()).workday).toMatchObject({ enabled: true, schedule: [later] });
+
+    await call("start-work", null);
+    expect(await call("disable-workday")).toEqual(failed("finishWorkFirst"));
+    await call("finish-work-at", "2026-12-21T15:00:00.000Z");
+  });
+
+  it("explains a day without hours", async () => {
+    const { call } = await setup();
+    const empty = { weekday: 1, startTime: "", endTime: "" };
+    expect(await call("enable-workday", [empty])).toEqual(failed("invalidSchedule"));
+  });
+});
+
+describe("workday", () => {
+  async function setupEnabled() {
+    const context = await setup();
+    await context.call("enable-workday", [MONDAY]);
+    return context;
+  }
+
+  it("starts at once inside the schedule", async () => {
+    const { call, load } = await setupEnabled();
+    expect(await call("start-work", null)).toEqual({ ok: true, data: "started" });
+    expect((await load()).workday.session.kind).toBe("normal");
+    expect(await call("start-work", null)).toEqual(failed("workActive"));
+  });
+
+  it.each(["update", "normal"])("asks outside the schedule and accepts %s", async (kind) => {
+    const { call, load, setLocalTime } = await setupEnabled();
+    setLocalTime("20:00");
+    expect(await call("start-work", null)).toEqual({ ok: true, data: "ask" });
+    expect((await load()).workday.session).toBeNull();
+    expect(await call("start-work", kind)).toEqual({ ok: true, data: "started" });
+    expect((await load()).workday.session.kind).toBe(kind);
+  });
+
+  // The "back at night" case of the plan.
+  it("adds up the overtime of the week", async () => {
+    const { call, load, setLocalTime } = await setupEnabled();
+    setLocalTime("07:30");
+    await call("start-work", null);
+    setLocalTime("18:00");
+    await call("finish-work");
+    setLocalTime("20:00");
+    await call("start-work", "update");
+    setLocalTime("22:00");
+    await call("finish-work");
+    expect((await load()).workday.weekOvertime).toEqual({
+      totalMs: 3 * 3_600_000,
+      updateMs: 2 * 3_600_000,
+    });
+  });
+
+  it("asks when a session was already open at the start of the app", async () => {
+    const { call, load, setLocalTime, restart } = await setupEnabled();
+    await call("start-work", null);
+    expect((await load()).view).toBe("main");
+    const sessionId = (await load()).workday.session.id;
+
+    setLocalTime("21:00");
+    restart(sessionId);
+    // 17:00 in Bogota: the end of the schedule.
+    const suggestedEnd = "2026-12-21T22:00:00.000Z";
+    expect(await load()).toMatchObject({ view: "finish", suggestedEnd });
+    expect(await call("finish-work-at", "2026-12-22T09:00:00.000Z")).toEqual(
+      failed("invalidEnd"),
+    );
+    expect((await load()).view).toBe("finish");
+    expect(await call("finish-work-at", suggestedEnd)).toEqual(DONE);
+    expect(await load()).toMatchObject({
+      view: "main",
+      workday: { session: null, weekOvertime: { totalMs: 0 } },
+    });
+  });
+
+  it("does not ask again after saying that the work goes on", async () => {
+    const { call, load, restart } = await setupEnabled();
+    await call("start-work", null);
+    restart((await load()).workday.session.id);
+    expect(await call("keep-working")).toEqual(DONE);
+    expect(await load()).toMatchObject({ view: "main", workday: { session: { kind: "normal" } } });
+  });
+});
+
+describe("suggested end", () => {
+  const session = {
+    id: 1,
+    kind: "normal" as const,
+    startedAt: "2026-12-21T13:00:00.000Z",
+    endedAt: null,
+  };
+  const suggest = (startedAt: string, now: string) =>
+    suggestEnd({ ...session, startedAt }, [MONDAY], TIME_ZONE, new Date(now));
+
+  it("is the end of the schedule of that day", () => {
+    expect(suggest("2026-12-21T13:00:00Z", "2026-12-22T14:00:00Z")).toBe(
+      "2026-12-21T22:00:00.000Z",
+    );
+  });
+
+  it.each([
+    ["that end is still in the future", "2026-12-21T13:00:00Z", "2026-12-21T14:00:00Z"],
+    ["it started after the schedule", "2026-12-21T23:00:00Z", "2026-12-22T14:00:00Z"],
+    ["it is a day without schedule", "2026-12-20T13:00:00Z", "2026-12-21T14:00:00Z"],
+  ])("is empty when %s", (_reason, startedAt, now) => {
+    expect(suggest(startedAt, now)).toBeNull();
+  });
+});
+
+describe("privacy", () => {
+  it("never gives the token to the page", async () => {
+    const { server, call } = await setup();
+    await call("create-note", "Hello");
+    const answers = JSON.stringify([
+      await call("load"),
+      await call("find-notes", ""),
+      await call("create-note", ""),
+    ]);
+    expect(answers).not.toContain(server.token);
+    expect(answers).not.toContain(server.mcpToken);
+  });
+
+  it("leaves the search and the token out of the errors", async () => {
+    const server = await startTestServer();
+    const api = createApiClient(server.port, "wrong-token");
+    const error = await api.findNotes("my-private-text").catch((reason: unknown) => reason);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).message).toBe("GET /notes answered 401 UNAUTHORIZED");
+  });
+
+  it("does not hide an unexpected error from the log", () => {
+    expect(explainPanelError("panel:load", new Error("disk full"))).toBeNull();
+    expect(explainPanelError("panel:load", new ApiError("GET /state", 500, "INTERNAL"))).toBeNull();
+  });
+});
+
+it.each([0, -1, 1.5, 10_001, "300", null])("does not fit a height of %j", async (height) => {
+  const { call, fit } = await setup();
+  expect((await call("fit", height)).ok).toBe(false);
+  expect(fit).not.toHaveBeenCalled();
+});

@@ -1,17 +1,36 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { app, dialog, Menu, protocol, type BrowserWindow, type Tray } from "electron";
+import {
+  app,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeImage,
+  Notification,
+  powerMonitor,
+  protocol,
+  type BrowserWindow,
+  type Tray,
+} from "electron";
 import type { Mood } from "../core/mood.ts";
+import type { CurrentState } from "../core/state.ts";
 import { readConfig, type Config } from "../server/config.ts";
 import { describeError } from "../server/errors.ts";
 import { createLogger } from "../server/logger.ts";
 import { startServer, type RunningServer } from "../server/server.ts";
 import { loadToken } from "../server/token.ts";
+import { createApiClient } from "./api-client.ts";
+import { BUBBLE_PAGE, createBubbleWindow } from "./bubble-window.ts";
+import { handleActions } from "./ipc.ts";
 import { describeStartError, messagesFor } from "./messages.ts";
-import { createMoodPoller, fetchMood, type MoodPoller } from "./mood-poller.ts";
-import { createPageHandler, PAGE_SCHEME } from "./page-protocol.ts";
+import { createPageHandler, PAGE_SCHEME, PAGE_URL } from "./page-protocol.ts";
+import { createPanelActions, explainPanelError } from "./panel-actions.ts";
+import { createPanelWindow, PANEL_PAGE, type PanelWindow } from "./panel-window.ts";
+import { choosePhrase } from "./phrases.ts";
+import { createPomodoroAlarm, type PomodoroAlarm } from "./pomodoro-alarm.ts";
+import { createStatePoller, type StatePoller } from "./state-poller.ts";
 import { createTray } from "./tray.ts";
-import { createWindow, lockDownPages } from "./window.ts";
+import { createCompanionActions, createWindow, lockDownPages } from "./window.ts";
 
 const dev = !app.isPackaged;
 const appRoot = app.getAppPath();
@@ -19,10 +38,13 @@ const iconPath = join(appRoot, "src/desktop/assets/icon.png");
 const logger = createLogger();
 
 let server: RunningServer | undefined;
-let poller: MoodPoller | undefined;
+let poller: StatePoller | undefined;
+let alarm: PomodoroAlarm | undefined;
+let panel: PanelWindow | undefined;
 let window: BrowserWindow | undefined;
-// Electron removes the icon if nothing keeps a reference to it.
+// Electron removes them if nothing keeps a reference.
 let tray: Tray | undefined;
+let notification: Notification | undefined;
 let quitting = false;
 let stopped = false;
 
@@ -62,14 +84,21 @@ async function run(): Promise<void> {
 }
 
 async function start(config: Config): Promise<void> {
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   server = await startServer({
     ...config,
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timeZone,
     logger,
+    // Only a signal: the data always comes from the API.
+    onChange: (change) => {
+      void poller?.refresh(change);
+      panel?.notifyChange();
+    },
   });
   if (quitting) return;
-  const { port } = server;
-  const token = loadToken(config.dataDir);
+  const api = createApiClient(server.port, loadToken(config.dataDir));
+  const locale = app.getLocale();
+  const messages = messagesFor(locale);
 
   Menu.setApplicationMenu(null);
   protocol.handle(PAGE_SCHEME, createPageHandler(appRoot));
@@ -80,38 +109,138 @@ async function start(config: Config): Promise<void> {
   ) as { frameSize: number };
   const companion = createWindow({ frameSize, iconPath, dev });
   window = companion;
+  const panelWindow = createPanelWindow({ companion, iconPath, dev });
+  panel = panelWindow;
+  const bubble = createBubbleWindow({ companion, dev, avoid: panelWindow.bounds });
 
+  const openPanel = () => {
+    if (!companion.isVisible()) companion.show();
+    panelWindow.open();
+  };
+
+  let state: CurrentState | undefined;
   let shownMood: Mood | undefined;
   const showMood = (mood: Mood) => {
     shownMood = mood;
     companion.webContents.send("mood", mood);
   };
-  const moodPoller = createMoodPoller({
-    readMood: () => fetchMood(port, token),
-    onMood: (mood) => {
-      if (mood !== shownMood) showMood(mood);
+  const statePoller = createStatePoller({
+    readState: api.state,
+    onState: (newState, change) => {
+      if (quitting) return;
+      const previous = state;
+      state = newState;
+      alarm?.update(newState.pomodoro);
+      if (!companion.isVisible()) return;
+      if (newState.mood !== shownMood) showMood(newState.mood);
+      const phrase = choosePhrase(messages.phrases, previous, newState, change, new Date());
+      if (phrase !== null) bubble.say(phrase);
     },
-    onError: (error) => logger.error("mood_failed", describeError(error)),
+    onError: (error) => {
+      if (!quitting) logger.error("state_failed", describeError(error));
+    },
   });
-  poller = moodPoller;
+  poller = statePoller;
+  alarm = createPomodoroAlarm({
+    refresh: () => void statePoller.refresh(),
+    ring: () => {
+      notification = new Notification({
+        title: messages.timeUpTitle,
+        // Without the task: the desktop may keep a history of notifications.
+        body: messages.timeUpBody,
+        icon: nativeImage.createFromPath(iconPath),
+      });
+      notification.on("click", openPanel);
+      notification.show();
+    },
+  });
+  // Timers do not advance while the computer sleeps.
+  powerMonitor.on("resume", () => void statePoller.refresh());
+
+  const firstState = await api.state();
+  const settings = await api.settings();
+  if (quitting) return;
+  const unansweredSessionId = firstState.workday.session?.id ?? null;
+  connectPages();
 
   companion.on("close", (event) => {
     if (quitting) return;
     event.preventDefault();
     companion.hide();
   });
-  companion.on("show", () => moodPoller.start());
-  companion.on("hide", () => moodPoller.stop());
-  companion.webContents.once("did-finish-load", () => companion.showInactive());
+  companion.on("show", () => statePoller.start());
+  companion.on("hide", () => {
+    statePoller.stop();
+    panelWindow.close();
+    bubble.close();
+  });
 
   tray = createTray({
     iconPath,
     window: companion,
-    messages: messagesFor(app.getLocale()),
+    messages,
+    openPanel,
     quit: () => app.quit(),
     // The next poll brings the real mood back.
     previewMood: dev ? showMood : undefined,
   });
+
+  const showCompanion = () => {
+    companion.showInactive();
+    if (!settings.workday.answered || unansweredSessionId !== null) panelWindow.open();
+  };
+  if (companion.webContents.isLoading()) {
+    companion.webContents.once("did-finish-load", showCompanion);
+  } else {
+    showCompanion();
+  }
+
+  function connectPages(): void {
+    const describe = (channel: string, error: unknown): string => {
+      const known = explainPanelError(channel, error);
+      if (!known) logger.error("action_failed", { channel, ...describeError(error) });
+      return messages.errors[known ?? "failed"];
+    };
+    const menu = Menu.buildFromTemplate([
+      { label: messages.openPanel, click: openPanel },
+      { label: messages.hide, click: () => companion.hide() },
+      { type: "separator" },
+      { label: messages.quit, click: () => app.quit() },
+    ]);
+
+    handleActions({
+      ipc: ipcMain,
+      page: { url: PAGE_URL, contentsId: () => companion.webContents.id },
+      actions: createCompanionActions({
+        window: companion,
+        onClick: panelWindow.toggle,
+        onMenu: () => menu.popup({ window: companion }),
+        onDragStart: bubble.close,
+        onDragEnd: panelWindow.place,
+      }),
+      describe,
+    });
+    handleActions({
+      ipc: ipcMain,
+      page: { url: PANEL_PAGE, contentsId: panelWindow.contentsId },
+      actions: createPanelActions({
+        api,
+        locale,
+        messages,
+        timeZone,
+        unansweredSessionId,
+        fit: panelWindow.fit,
+        close: panelWindow.close,
+      }),
+      describe,
+    });
+    handleActions({
+      ipc: ipcMain,
+      page: { url: BUBBLE_PAGE, contentsId: bubble.contentsId },
+      actions: bubble.actions,
+      describe,
+    });
+  }
 }
 
 function stopBeforeQuit(event: Electron.Event): void {
@@ -119,6 +248,7 @@ function stopBeforeQuit(event: Electron.Event): void {
   if (stopped) return;
   event.preventDefault();
   poller?.stop();
+  alarm?.stop();
   void Promise.resolve(server?.close())
     .catch((error: unknown) => logger.error("server_stop_failed", describeError(error)))
     .finally(() => {

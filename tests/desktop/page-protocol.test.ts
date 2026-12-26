@@ -1,5 +1,5 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createPageHandler } from "../../src/desktop/page-protocol.ts";
 import { createTempFolder } from "../helpers/test-server.ts";
@@ -40,4 +40,32 @@ describe("page protocol", () => {
   it("only accepts GET", async () => {
     expect((await setup()("tamarindo://app/", "POST")).status).toBe(404);
   });
+});
+
+it.each(["index.html", "panel.html", "bubble.html"])("serves every file of %s", async (page) => {
+  const folder = "src/desktop/page";
+  const html = readFileSync(join(folder, page), "utf8");
+  const links = [...html.matchAll(/(?:src|href)="(\/[^"]+)"/g)].map(([, link]) => link!);
+  const scripts = links.filter((link) => link.endsWith(".js"));
+  // Follows the imports, because the browser asks for each one.
+  for (const script of scripts) {
+    const source = readFileSync(join(folder, basename(script, ".js") + ".ts"), "utf8");
+    for (const [, name] of source.matchAll(/^import \{[^}]*\} from "\.\/([\w-]+)\.ts"/gm)) {
+      scripts.push(`/${name}.js`);
+    }
+  }
+
+  const root = createTempFolder();
+  const handle = createPageHandler(root);
+  for (const link of new Set([...links, ...scripts])) {
+    // A file that is on the list but missing fails to read. One that is not gives a 404.
+    await expect(handle(new Request(`tamarindo://app${link}`))).rejects.toThrow("ENOENT");
+  }
+});
+
+it("never writes HTML from a script", () => {
+  for (const script of ["page.ts", "panel.ts", "bubble.ts", "schedule-form.ts"]) {
+    const source = readFileSync(join("src/desktop/page", script), "utf8");
+    expect(source).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
+  }
 });

@@ -25,6 +25,17 @@ describe("messages", () => {
     expect(messagesFor(locale).quit).toBe(quit);
   });
 
+  it("has every panel text in both languages", () => {
+    const [es, en] = [messagesFor("es"), messagesFor("en")];
+    for (const group of ["panel", "errors"] as const) {
+      expect(Object.keys(es[group])).toEqual(Object.keys(en[group]));
+      for (const text of [...Object.values(es[group]), ...Object.values(en[group])]) {
+        expect(text).not.toBe("");
+      }
+    }
+    expect(JSON.stringify(es)).not.toMatch(/mascota/i);
+  });
+
   it("explains a busy port", () => {
     const error = Object.assign(new Error("listen"), { code: "EADDRINUSE" });
     expect(describeStartError(error, 4780, messagesFor("es"))).toMatch(/puerto 4780 está ocupado/);

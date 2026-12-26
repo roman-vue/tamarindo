@@ -7,7 +7,11 @@ it("GET /state has the mood, the pomodoro and the workday", async () => {
   const { send } = await startTestServer();
   expect((await send("GET", "/state")).body).toEqual({
     success: true,
-    data: { mood: "calm", pomodoro: null, workday: { enabled: false, session: null } },
+    data: {
+      mood: "calm",
+      pomodoro: null,
+      workday: { enabled: false, session: null, outsideSchedule: false },
+    },
   });
 
   await send("POST", "/settings/workday/enable", { body: { schedule: [MONDAY] } });
@@ -16,7 +20,7 @@ it("GET /state has the mood, the pomodoro and the workday", async () => {
   expect((await send("GET", "/state")).body.data).toMatchObject({
     mood: "calm",
     pomodoro: { task: "Focus", remainingSeconds: 1500 },
-    workday: { enabled: true, session: { kind: "normal", endedAt: null } },
+    workday: { enabled: true, session: { kind: "normal", endedAt: null }, outsideSchedule: false },
   });
 
   await send("POST", "/pomodoros/current/finish");

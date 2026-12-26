@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ValidationError } from "../src/core/errors.ts";
+import { startOfWeek } from "../src/core/time-zone.ts";
 import {
   createWorkdayService,
   type ScheduleDay,
@@ -191,4 +192,13 @@ describe("daylight saving time", () => {
       ["2026-09-06", 1, 0],
     ]);
   });
+});
+
+it.each([
+  ["2026-12-21", "2026-12-21"],
+  ["2026-12-26", "2026-12-21"],
+  ["2026-12-27", "2026-12-21"],
+  ["2027-01-01", "2026-12-28"],
+])("the week of %s starts on Monday %s", (date, monday) => {
+  expect(startOfWeek(date)).toBe(monday);
 });

@@ -15,5 +15,5 @@
     "skipLibCheck": true
   },
   "include": ["src", "tests", "vitest.config.ts"],
-  "exclude": ["src/desktop/page/page.ts"]
+  "exclude": ["src/desktop/page/page.ts", "src/desktop/page/panel.ts", "src/desktop/page/bubble.ts", "src/desktop/page/schedule-form.ts"]
 }

@@ -18,14 +18,37 @@ describe("settings", () => {
   it("is off at first, and can be turned on and off keeping the schedule", async () => {
     const { send } = await startTestServer();
     const enabled = async () => (await send("GET", "/settings")).body.data;
-    expect(await enabled()).toEqual({ workday: { enabled: false } });
+    expect(await enabled()).toEqual({ workday: { enabled: false, answered: false } });
 
     await send("POST", "/settings/workday/enable", { body: { schedule: [MONDAY] } });
-    expect(await enabled()).toEqual({ workday: { enabled: true } });
+    expect(await enabled()).toEqual({ workday: { enabled: true, answered: true } });
 
     expect((await send("POST", "/settings/workday/disable")).status).toBe(200);
-    expect(await enabled()).toEqual({ workday: { enabled: false } });
+    expect(await enabled()).toEqual({ workday: { enabled: false, answered: true } });
     expect((await send("GET", "/schedule")).body.data).toEqual([MONDAY]);
+  });
+
+  it("remembers a no, so the app asks only once", async () => {
+    const { send } = await startTestServer();
+    const declined = await send("POST", "/settings/workday/decline");
+    expect(declined.status).toBe(200);
+    expect(declined.body.data).toEqual({ workday: { enabled: false, answered: true } });
+    expect((await send("GET", "/settings")).body.data).toEqual(declined.body.data);
+  });
+
+  it("cannot decline when tracking is already on", async () => {
+    const { send } = await startEnabledServer();
+    expect((await send("POST", "/settings/workday/decline")).status).toBe(409);
+    expect((await send("GET", "/settings")).body.data.workday.enabled).toBe(true);
+  });
+
+  it("does not let the MCP token decline", async () => {
+    const { send, mcpToken } = await startTestServer();
+    const response = await send("POST", "/settings/workday/decline", {
+      headers: { authorization: `Bearer ${mcpToken}` },
+    });
+    expect(response.status).toBe(401);
+    expect((await send("GET", "/settings")).body.data.workday.answered).toBe(false);
   });
 
   it("needs a schedule to turn tracking on", async () => {

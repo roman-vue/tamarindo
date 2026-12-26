@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Tamarindo</title>
+    <link rel="stylesheet" href="/panel.css" />
+    <script type="module" src="/panel.js"></script>
+  </head>
+  <body>
+    <div id="content">
+      <header>
+        <h1>Tamarindo</h1>
+        <button id="open-settings" class="icon" data-label="settings">⚙</button>
+        <button id="close" class="icon" data-label="close">✕</button>
+      </header>
+      <p id="message" role="status" hidden></p>
+
+      <main id="view-welcome" hidden>
+        <h2 data-text="welcomeTitle"></h2>
+        <p data-text="welcomeText"></p>
+        <div class="row">
+          <button id="welcome-no" class="primary" data-text="no"></button>
+          <button id="welcome-yes" data-text="yes"></button>
+        </div>
+      </main>
+
+      <main id="view-finish" hidden>
+        <h2 data-text="finishTitle"></h2>
+        <p><span data-text="finishText"></span> <strong id="finish-started"></strong></p>
+        <form id="finish-form">
+          <input id="finish-time" type="datetime-local" required data-label="finishTitle" />
+          <div class="row">
+            <button class="primary" data-text="save"></button>
+            <button id="keep-working" type="button" data-text="keepWorking"></button>
+          </div>
+        </form>
+      </main>
+
+      <main id="view-settings" hidden>
+        <h2 data-text="settingsTitle"></h2>
+        <form id="settings-form" novalidate>
+          <label class="check">
+            <input id="track-workday" type="checkbox" />
+            <span data-text="trackWorkday"></span>
+          </label>
+          <fieldset id="schedule" hidden>
+            <legend data-text="scheduleHelp"></legend>
+            <div id="schedule-days"></div>
+          </fieldset>
+          <div class="row">
+            <button class="primary" data-text="save"></button>
+            <button id="settings-back" type="button" data-text="back"></button>
+          </div>
+        </form>
+      </main>
+
+      <main id="view-main" hidden>
+        <section>
+          <h2 data-text="noteTitle"></h2>
+          <form id="note-form">
+            <input
+              id="note"
+              type="text"
+              maxlength="10000"
+              autocomplete="off"
+              data-placeholder="notePlaceholder"
+              data-label="noteTitle"
+            />
+          </form>
+          <input
+            id="search"
+            type="search"
+            maxlength="200"
+            autocomplete="off"
+            data-placeholder="searchPlaceholder"
+            data-label="searchPlaceholder"
+          />
+          <ul id="notes"></ul>
+          <p id="no-notes" class="quiet" hidden></p>
+        </section>
+
+        <section>
+          <h2 data-text="pomodoroTitle"></h2>
+          <form id="pomodoro-form" class="row" novalidate>
+            <input
+              id="task"
+              type="text"
+              maxlength="200"
+              autocomplete="off"
+              data-placeholder="taskPlaceholder"
+              data-label="taskPlaceholder"
+            />
+            <input id="minutes" type="number" min="1" max="180" value="25" data-label="minutes" />
+            <span data-text="minutes"></span>
+            <button class="primary" data-text="start"></button>
+          </form>
+          <div id="pomodoro-active" hidden>
+            <p class="focus">
+              <span id="active-task"></span>
+              <strong id="time-left" role="timer" data-label="timeLeft"></strong>
+            </p>
+            <p id="time-up" data-text="timeUp" hidden></p>
+            <div class="row">
+              <button id="finish-pomodoro" class="primary" data-text="finish"></button>
+              <button id="cancel-pomodoro" data-text="cancel"></button>
+            </div>
+          </div>
+        </section>
+
+        <section id="workday" hidden>
+          <h2 data-text="workdayTitle"></h2>
+          <p class="overtime">
+            <span data-text="weekOvertime"></span>
+            <strong id="overtime"></strong>
+          </p>
+          <p id="work-since" class="quiet" hidden></p>
+          <button id="start-work" class="primary" data-text="startWork"></button>
+          <button id="finish-work" class="primary" data-text="finishWork" hidden></button>
+          <div id="ask-update" hidden>
+            <p data-text="askUpdate"></p>
+            <div class="row">
+              <button id="update-yes" class="primary" data-text="yes"></button>
+              <button id="update-no" data-text="no"></button>
+              <button id="update-back" data-text="back"></button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

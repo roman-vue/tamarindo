@@ -32,6 +32,11 @@ export function weekdayOf(date: string): number {
   return new Date(`${date}T00:00:00Z`).getUTCDay();
 }
 
+/** The Monday of the week of a local date. */
+export function startOfWeek(date: string): string {
+  return addDays(date, -((weekdayOf(date) + 6) % 7));
+}
+
 export function localDateOf(instant: number, timeZone: string): string {
   return new Date(instant + offsetAt(instant, timeZone)).toISOString().slice(0, 10);
 }
