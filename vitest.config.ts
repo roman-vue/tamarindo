@@ -3,6 +3,6 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     include: ["tests/**/*.test.ts"],
-    env: { TZ: "America/Bogota" },
+    env: { TZ: process.env["TZ"] ?? "America/Bogota" },
   },
 });

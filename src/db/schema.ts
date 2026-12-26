@@ -42,4 +42,10 @@ export const migrations: readonly string[] = [
     CHECK (start_time < end_time)
   ) STRICT;
   `,
+  `
+  CREATE TABLE settings (
+    key   TEXT NOT NULL PRIMARY KEY,
+    value TEXT NOT NULL
+  ) STRICT;
+  `,
 ];

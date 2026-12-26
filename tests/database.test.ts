@@ -1,18 +1,32 @@
-import { describe, expect, it } from "vitest";
+import { DatabaseSync } from "node:sqlite";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { createNotesService } from "../src/core/notes.ts";
+import { createPomodorosService } from "../src/core/pomodoros.ts";
+import { createWorkdayService } from "../src/core/workday.ts";
 import { openDatabase } from "../src/db/database.ts";
+import { createNotesRepository } from "../src/db/notes-repository.ts";
+import { createPomodorosRepository } from "../src/db/pomodoros-repository.ts";
+import { migrations } from "../src/db/schema.ts";
+import { createWorkdayRepository } from "../src/db/workday-repository.ts";
 import { createTempDatabase } from "./helpers/temp-database.ts";
 
 const START = "2026-12-26T12:30:00.000Z";
 const END = "2026-12-26T13:00:00.000Z";
 
 describe("database schema", () => {
-  it("creates the four tables of the plan", () => {
+  it("creates the five tables of the plan", () => {
     const { db } = createTempDatabase();
     const tables = db
       .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")
       .all()
       .map((row) => row["name"]);
-    expect(tables).toEqual(["notes", "pomodoros", "work_schedule", "work_sessions"]);
+    expect(tables).toEqual([
+      "notes",
+      "pomodoros",
+      "settings",
+      "work_schedule",
+      "work_sessions",
+    ]);
   });
 
   // An old app must not write to a database whose structure it does not know.
@@ -21,6 +35,49 @@ describe("database schema", () => {
     db.exec("PRAGMA user_version = 999");
     db.close();
     expect(() => openDatabase(path)).toThrow(/newer/);
+  });
+});
+
+describe("upgrading a version 1 database", () => {
+  it("keeps notes and pomodoros, and leaves workday tracking off", () => {
+    const { db: newest, path } = createTempDatabase();
+    newest.close();
+
+    // Builds the old file with the first migration only, in a separate path.
+    const oldPath = `${path}.v1`;
+    const old = new DatabaseSync(oldPath);
+    old.exec(migrations[0]!);
+    old.exec("PRAGMA user_version = 1");
+    old.exec(`
+      INSERT INTO notes (content, tags, created_at, updated_at, archived_at) VALUES
+        ('Kept note', '["work"]', '${START}', '${START}', NULL),
+        ('Archived note', '[]', '${START}', '${END}', '${END}');
+      INSERT INTO pomodoros (task, planned_minutes, started_at, ended_at, status) VALUES
+        ('Finished', 25, '${START}', '${END}', 'finished'),
+        ('Still active', 50, '${END}', NULL, 'active');
+    `);
+    const read = (db: DatabaseSync) => ({
+      notes: db.prepare("SELECT * FROM notes ORDER BY id").all(),
+      pomodoros: db.prepare("SELECT * FROM pomodoros ORDER BY id").all(),
+    });
+    const before = read(old);
+    expect(before.notes).toHaveLength(2);
+    expect(before.pomodoros).toHaveLength(2);
+    old.close();
+
+    const upgraded = openDatabase(oldPath);
+    onTestFinished(() => upgraded.close());
+    expect(upgraded.prepare("PRAGMA user_version").get()).toEqual({
+      user_version: migrations.length,
+    });
+    expect(read(upgraded)).toEqual(before);
+
+    // The services must work on the upgraded file, not only the tables.
+    expect(createNotesService(createNotesRepository(upgraded)).list()).toHaveLength(1);
+    const pomodoros = createPomodorosService(createPomodorosRepository(upgraded));
+    expect(pomodoros.current()?.task).toBe("Still active");
+    const workday = createWorkdayService(createWorkdayRepository(upgraded), "America/Bogota");
+    expect(workday.status()).toEqual({ enabled: false, schedule: [] });
   });
 });
 

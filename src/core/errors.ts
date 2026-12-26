@@ -9,3 +9,7 @@ export class NotFoundError extends Error {
 export class ConflictError extends Error {
   override name = "ConflictError";
 }
+
+export class DisabledError extends Error {
+  override name = "DisabledError";
+}

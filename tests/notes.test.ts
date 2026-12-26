@@ -40,7 +40,8 @@ describe("creating notes", () => {
 
   // 20:00 in Bogota is already the next day in UTC. Storing local time would
   // give the 26th here. The first check proves the tests run in Bogota time.
-  it("stores dates in UTC", () => {
+  // Skipped in UTC, where local time and UTC are the same.
+  it.skipIf(process.env["TZ"] === "UTC")("stores dates in UTC", () => {
     expect(new Date().getTimezoneOffset()).toBe(300);
     const { notes, setTime } = setup();
     setTime("2026-12-26T20:00:00-05:00");
