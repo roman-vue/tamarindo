@@ -1,10 +1,12 @@
 import { addDays, localDateOf, startOfDay, toInstant, weekdayOf } from "./time-zone.ts";
-import type { ScheduleDay, WorkSession } from "./workday.ts";
+import type { ScheduleDay, WorkSession, WorkSessionKind } from "./workday.ts";
 
-export interface Overtime {
+export interface WorkTime {
   normalMs: number;
   updateMs: number;
 }
+
+export type Overtime = WorkTime;
 
 export interface OvertimeDay extends Overtime {
   date: string;
@@ -18,7 +20,7 @@ export interface OvertimeReport {
   total: Overtime;
 }
 
-export interface OvertimeInput {
+export interface WorkInput {
   sessions: WorkSession[];
   schedule: ScheduleDay[];
   /** Local dates, both included. */
@@ -29,16 +31,55 @@ export interface OvertimeInput {
   now: Date;
 }
 
+interface WorkPart {
+  date: string;
+  kind: WorkSessionKind;
+  workedMs: number;
+  overtimeMs: number;
+}
+
 interface Interval {
   start: number;
   end: number;
 }
 
-export function calculateOvertime(input: OvertimeInput): OvertimeReport {
-  const { sessions, schedule, from, to, timeZone, now } = input;
+export function calculateOvertime(input: WorkInput): OvertimeReport {
+  const { from, to } = input;
   const days = new Map<string, OvertimeDay>();
   const total: Overtime = { normalMs: 0, updateMs: 0 };
 
+  for (const { date, kind, overtimeMs } of splitByDay(input)) {
+    const day = days.get(date) ?? { date, normalMs: 0, updateMs: 0 };
+    const field = fieldOf(kind);
+    day[field] += overtimeMs;
+    total[field] += overtimeMs;
+    days.set(date, day);
+  }
+
+  return {
+    from,
+    to,
+    days: [...days.values()].sort((a, b) => (a.date < b.date ? -1 : 1)),
+    total,
+  };
+}
+
+/** All the time of the sessions, inside and outside the schedule. */
+export function calculateWorkTime(input: WorkInput): WorkTime {
+  const total: WorkTime = { normalMs: 0, updateMs: 0 };
+  for (const { kind, workedMs } of splitByDay(input)) total[fieldOf(kind)] += workedMs;
+  return total;
+}
+
+/** The start of the schedule is inside it, and its end is already outside. */
+export function isOutsideSchedule(now: Date, schedule: ScheduleDay[], timeZone: string): boolean {
+  const instant = now.getTime();
+  const scheduled = scheduledInterval(localDateOf(instant, timeZone), schedule, timeZone);
+  return !scheduled || instant < scheduled.start || instant >= scheduled.end;
+}
+
+function* splitByDay(input: WorkInput): Generator<WorkPart> {
+  const { sessions, schedule, from, to, timeZone, now } = input;
   for (const session of sessions) {
     const worked: Interval = {
       start: Date.parse(session.startedAt),
@@ -49,25 +90,18 @@ export function calculateOvertime(input: OvertimeInput): OvertimeReport {
 
     for (let date = firstDate; date <= lastDate; date = addDays(date, 1)) {
       const part = intersect(worked, wholeDay(date, timeZone));
-      if (duration(part) === 0) continue;
+      const workedMs = duration(part);
+      if (workedMs === 0) continue;
 
       const scheduled = scheduledInterval(date, schedule, timeZone);
-      const overtime = duration(part) - (scheduled ? duration(intersect(part, scheduled)) : 0);
-
-      const day = days.get(date) ?? { date, normalMs: 0, updateMs: 0 };
-      const field = session.kind === "update" ? "updateMs" : "normalMs";
-      day[field] += overtime;
-      total[field] += overtime;
-      days.set(date, day);
+      const overtimeMs = workedMs - (scheduled ? duration(intersect(part, scheduled)) : 0);
+      yield { date, kind: session.kind, workedMs, overtimeMs };
     }
   }
+}
 
-  return {
-    from,
-    to,
-    days: [...days.values()].sort((a, b) => (a.date < b.date ? -1 : 1)),
-    total,
-  };
+function fieldOf(kind: WorkSessionKind): keyof WorkTime {
+  return kind === "update" ? "updateMs" : "normalMs";
 }
 
 // Not always 24 hours: the clocks may change during the day.

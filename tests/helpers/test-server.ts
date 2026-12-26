@@ -43,11 +43,13 @@ export async function startTestServer(options: Partial<ServerOptions> = {}) {
   });
   onTestFinished(() => server.close());
   const token = readFileSync(join(dataDir, "token"), "utf8");
+  const mcpToken = readFileSync(join(dataDir, "mcp-token"), "utf8");
 
   return {
     ...server,
     dataDir,
     token,
+    mcpToken,
     logs,
     setTime: (iso: string) => {
       time = new Date(iso);

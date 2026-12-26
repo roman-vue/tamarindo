@@ -19,6 +19,8 @@ const PROTECTED_ROUTES = [
   ["POST", "/settings/workday/enable"],
   ["POST", "/settings/workday/disable"],
   ["GET", "/overtime"],
+  ["GET", "/state"],
+  ["GET", "/summary"],
   // Without a token, nobody can find out which routes exist.
   ["GET", "/unknown"],
 ] as const;
@@ -33,6 +35,14 @@ describe("token", () => {
       code: "UNAUTHORIZED",
       message: "Missing or invalid token",
     });
+  });
+
+  it.each(PROTECTED_ROUTES)("%s %s rejects the one of the MCP", async (method, path) => {
+    const { send, mcpToken } = await startTestServer();
+    const response = await send(method, path, {
+      headers: { authorization: `Bearer ${mcpToken}` },
+    });
+    expect(response.status).toBe(401);
   });
 
   // timingSafeEqual throws on different lengths, which would give a 500.

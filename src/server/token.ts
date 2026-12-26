@@ -5,9 +5,12 @@ import { join } from "node:path";
 const TOKEN_BYTES = 32;
 const TOKEN_FORMAT = /^[\w-]{43}$/;
 
-/** Reads the token of this data folder, or creates it on the first start. */
-export function loadToken(dataDir: string): string {
-  const path = join(dataDir, "token");
+/** The MCP has its own token, so an AI cannot use the rest of the API. */
+export type TokenFile = "token" | "mcp-token";
+
+/** Reads a token of this data folder, or creates it on the first start. */
+export function loadToken(dataDir: string, file: TokenFile = "token"): string {
+  const path = join(dataDir, file);
   const created = randomBytes(TOKEN_BYTES).toString("base64url");
   try {
     // "wx" fails if the file exists, so an existing token is never replaced.

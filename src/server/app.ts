@@ -1,10 +1,13 @@
 import express, { type Express, type RequestHandler } from "express";
 import type { NotesService } from "../core/notes.ts";
 import type { PomodorosService } from "../core/pomodoros.ts";
+import type { StateService } from "../core/state.ts";
+import type { SummaryService } from "../core/summary.ts";
 import type { WorkdayService } from "../core/workday.ts";
 import { createErrorHandler, HttpError, routeNotFound } from "./errors.ts";
 import type { Logger } from "./logger.ts";
 import { createNotesRoutes } from "./routes/notes.ts";
+import { createOverviewRoutes } from "./routes/overview.ts";
 import { createPomodorosRoutes } from "./routes/pomodoros.ts";
 import { createWorkdayRoutes } from "./routes/workday.ts";
 import { checkHost, checkOrigin, requireToken } from "./security.ts";
@@ -15,7 +18,11 @@ export interface AppOptions {
   notes: NotesService;
   pomodoros: PomodorosService;
   workday: WorkdayService;
+  state: StateService;
+  summary: SummaryService;
+  mcp: RequestHandler;
   token: string;
+  mcpToken: string;
   allowedOrigins: readonly string[];
   logger: Logger;
 }
@@ -31,14 +38,19 @@ export function createApp(options: AppOptions): Express {
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });
   });
+
+  const readJson = [requireJson, express.json({ limit: BODY_LIMIT_BYTES })];
+  // Before the API token: this route only accepts its own, and always answers.
+  app.all("/mcp", requireToken(options.mcpToken), readJson, options.mcp);
+
   app.use(requireToken(options.token));
-  app.use(requireJson);
-  app.use(express.json({ limit: BODY_LIMIT_BYTES }));
+  app.use(readJson);
 
   // Mounted without a prefix, so the log always has the full route pattern.
   app.use(createNotesRoutes(options.notes));
   app.use(createPomodorosRoutes(options.pomodoros));
   app.use(createWorkdayRoutes(options.workday));
+  app.use(createOverviewRoutes(options.state, options.summary));
 
   app.use(routeNotFound);
   app.use(createErrorHandler(options.logger));

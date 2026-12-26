@@ -40,6 +40,14 @@ export function startOfDay(date: string, timeZone: string): number {
   return toInstant(date, "00:00", timeZone);
 }
 
+/** From the start of the first date to the end of the last one, as UTC dates. */
+export function utcRange(from: string, to: string, timeZone: string) {
+  return {
+    start: new Date(startOfDay(from, timeZone)).toISOString(),
+    end: new Date(startOfDay(addDays(to, 1), timeZone)).toISOString(),
+  };
+}
+
 /**
  * When the clocks change, a local time may happen twice or never. Uses the
  * first one if it is repeated, and moves it forward if it is skipped.

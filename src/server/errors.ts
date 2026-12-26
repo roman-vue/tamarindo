@@ -30,7 +30,7 @@ export function createErrorHandler(logger: Logger): ErrorRequestHandler {
   // Express recognizes error handlers by their four parameters.
   return (error: unknown, _req, res, _next) => {
     const known = toHttpError(error);
-    if (!known) logger.error("unexpected_error", describe(error));
+    if (!known) logger.error("unexpected_error", describeError(error));
     if (res.headersSent) {
       res.destroy();
       return;
@@ -41,7 +41,8 @@ export function createErrorHandler(logger: Logger): ErrorRequestHandler {
   };
 }
 
-function toHttpError(error: unknown): HttpError | null {
+/** Returns null for an unexpected error: its message may quote user data. */
+export function toHttpError(error: unknown): HttpError | null {
   if (error instanceof HttpError) return error;
   if (error instanceof ZodError) {
     const errors = error.issues.map(({ path, message }) => ({ field: path.join("."), message }));
@@ -69,7 +70,7 @@ function fromExpress(error: unknown): HttpError | null {
 }
 
 // Leaves the message out: it may quote user data.
-function describe(error: unknown) {
+export function describeError(error: unknown) {
   if (!(error instanceof Error)) return { name: typeof error };
   const frames = (error.stack ?? "")
     .replace(error.message, "")

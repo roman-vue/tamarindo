@@ -1,8 +1,10 @@
 import { z } from "zod";
+import { DEFAULT_MINUTES, MAX_MINUTES, MIN_MINUTES } from "../core/pomodoros.ts";
 import { SESSION_KINDS } from "../core/workday.ts";
 
 // Only shapes and types. Limits and other rules belong to the services.
 // Unknown fields are rejected, so a typo is not ignored in silence.
+// The MCP tools share some of them: the AI reads their descriptions.
 
 export const idParams = z.object({
   id: z
@@ -11,12 +13,17 @@ export const idParams = z.object({
     .transform(Number),
 });
 
-const tags = z.array(z.string());
+const tags = z.array(z.string()).describe("Short labels to group notes");
+const localDate = z.string().describe("Local date, as YYYY-MM-DD");
 
 export const listNotesQuery = z.strictObject({ q: z.exactOptional(z.string()) });
 
+export const searchNotesInput = z.strictObject({
+  query: z.string().describe("Text to find in the notes. Ignores case and accents"),
+});
+
 export const createNoteBody = z.strictObject({
-  content: z.string(),
+  content: z.string().describe("Text of the note"),
   tags: z.exactOptional(tags),
 });
 
@@ -26,8 +33,14 @@ export const updateNoteBody = z.strictObject({
 });
 
 export const startPomodoroBody = z.strictObject({
-  task: z.string(),
-  plannedMinutes: z.exactOptional(z.number()),
+  task: z.string().describe("What the user will work on"),
+  plannedMinutes: z.exactOptional(
+    z
+      .number()
+      .describe(
+        `Whole minutes, from ${MIN_MINUTES} to ${MAX_MINUTES}. Default: ${DEFAULT_MINUTES}`,
+      ),
+  ),
 });
 
 export const startWorkBody = z.strictObject({ kind: z.exactOptional(z.enum(SESSION_KINDS)) });
@@ -40,4 +53,10 @@ export const scheduleBody = z.strictObject({
   ),
 });
 
-export const overtimeQuery = z.strictObject({ from: z.string(), to: z.string() });
+export const overtimeQuery = z.strictObject({ from: localDate, to: localDate });
+
+export const summaryQuery = z.strictObject({
+  date: z.exactOptional(localDate.describe("Local date, as YYYY-MM-DD. Default: today")),
+});
+
+export const noInput = z.strictObject({});

@@ -1,9 +1,9 @@
 import type { Clock } from "./clock.ts";
 import { ConflictError, NotFoundError, ValidationError } from "./errors.ts";
 
-const DEFAULT_MINUTES = 25;
-const MIN_MINUTES = 1;
-const MAX_MINUTES = 180;
+export const DEFAULT_MINUTES = 25;
+export const MIN_MINUTES = 1;
+export const MAX_MINUTES = 180;
 
 export type PomodoroStatus = "active" | "finished" | "cancelled";
 
@@ -29,6 +29,9 @@ export interface StartPomodoroInput {
 export interface PomodorosRepository {
   insert(pomodoro: Omit<Pomodoro, "id">): Pomodoro;
   findActive(): Pomodoro | null;
+  findLastFinished(): Pomodoro | null;
+  /** Oldest first, from the start (included) to the end (excluded). */
+  listFinishedBetween(start: string, end: string): Pomodoro[];
   save(pomodoro: Pomodoro): void;
 }
 
@@ -74,6 +77,15 @@ export function createPomodorosService(
     current(): CurrentPomodoro | null {
       const active = repository.findActive();
       return active && { ...active, remainingSeconds: remainingSeconds(active, clock()) };
+    },
+
+    lastFinished(): Pomodoro | null {
+      return repository.findLastFinished();
+    },
+
+    /** Finished pomodoros that ended between two UTC dates. The end is excluded. */
+    finishedBetween(start: string, end: string): Pomodoro[] {
+      return repository.listFinishedBetween(start, end);
     },
   };
 }

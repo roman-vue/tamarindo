@@ -26,6 +26,11 @@ export function createNotesRepository(db: DatabaseSync): NotesRepository {
     WHERE archived_at IS NULL AND instr(fold_text(content), fold_text(?)) > 0
     ORDER BY created_at DESC, id DESC
   `);
+  const listActiveCreatedBetween = db.prepare(`
+    SELECT * FROM notes
+    WHERE archived_at IS NULL AND created_at >= ? AND created_at < ?
+    ORDER BY created_at DESC, id DESC
+  `);
   const save = db.prepare(`
     UPDATE notes SET content = ?, tags = ?, updated_at = ?, archived_at = ?
     WHERE id = ?
@@ -54,6 +59,10 @@ export function createNotesRepository(db: DatabaseSync): NotesRepository {
 
     searchActive(text) {
       return searchActive.all(text).map(toNote);
+    },
+
+    listActiveCreatedBetween(start, end) {
+      return listActiveCreatedBetween.all(start, end).map(toNote);
     },
 
     save(note) {

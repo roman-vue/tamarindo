@@ -7,6 +7,8 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Clock } from "../core/clock.ts";
 import { createNotesService } from "../core/notes.ts";
 import { createPomodorosService } from "../core/pomodoros.ts";
+import { createStateService } from "../core/state.ts";
+import { createSummaryService } from "../core/summary.ts";
 import { createWorkdayService } from "../core/workday.ts";
 import { openDatabase } from "../db/database.ts";
 import { createNotesRepository } from "../db/notes-repository.ts";
@@ -15,6 +17,7 @@ import { createWorkdayRepository } from "../db/workday-repository.ts";
 import { createApp } from "./app.ts";
 import type { Config } from "./config.ts";
 import type { Logger } from "./logger.ts";
+import { createMcpRoute } from "./mcp.ts";
 import { loadToken } from "./token.ts";
 
 const HOST = "127.0.0.1";
@@ -35,7 +38,7 @@ export interface RunningServer {
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
-  const { dataDir, logger, graceMs = DEFAULT_GRACE_MS } = options;
+  const { dataDir, logger, timeZone, clock, graceMs = DEFAULT_GRACE_MS } = options;
   const server = createServer();
 
   // Takes the port first: if another copy is running, this one must not touch
@@ -49,12 +52,19 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     // No await from here on, so no request can arrive before the app is ready.
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     const token = loadToken(dataDir);
+    const mcpToken = loadToken(dataDir, "mcp-token");
     db = openPrivateDatabase(join(dataDir, "tamarindo.db"));
+    const notes = createNotesService(createNotesRepository(db), clock);
+    const pomodoros = createPomodorosService(createPomodorosRepository(db), clock);
+    const workday = createWorkdayService(createWorkdayRepository(db), timeZone, clock);
+    const state = createStateService(pomodoros, workday, clock);
+    const summary = createSummaryService(notes, pomodoros, workday, timeZone, clock);
+    const services = { notes, pomodoros, workday, state, summary };
     const app = createApp({
-      notes: createNotesService(createNotesRepository(db), options.clock),
-      pomodoros: createPomodorosService(createPomodorosRepository(db), options.clock),
-      workday: createWorkdayService(createWorkdayRepository(db), options.timeZone, options.clock),
+      ...services,
+      mcp: createMcpRoute({ ...services, timeZone, logger }),
       token,
+      mcpToken,
       allowedOrigins: options.allowedOrigins,
       logger,
     });

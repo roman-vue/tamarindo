@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { readConfig } from "../../src/server/config.ts";
+import { connectMcp } from "../helpers/mcp-client.ts";
 import { createTempFolder, startTestServer, type TestServer } from "../helpers/test-server.ts";
 
 // Sends the headers and half of the body, and waits until the server has them.
@@ -69,6 +70,19 @@ describe("closing", () => {
     const failed = expect(slow.status).rejects.toThrow();
     await server.close();
     await failed;
+  });
+
+  // An open stream has no end of its own, so it would use the whole 60 seconds.
+  it("is not delayed by an MCP client that subscribes to changes", async () => {
+    const server = await startTestServer({ graceMs: 60_000 });
+    const { client } = await connectMcp(server);
+    const subscription = await client.listen({ toolsListChanged: true });
+    onTestFinished(() => subscription.close());
+    expect(subscription.honoredFilter).toEqual({});
+
+    const start = performance.now();
+    await server.close();
+    expect(performance.now() - start).toBeLessThan(1_000);
   });
 
   it("stops listening and can be called twice", async () => {

@@ -12,6 +12,15 @@ it("is random, and different for each data folder", () => {
   expect(loadToken(createTempFolder())).not.toBe(first);
 });
 
+it("is different for the MCP, which also keeps its own", async () => {
+  const first = await startTestServer();
+  expect(first.mcpToken).toMatch(/^[\w-]{43}$/);
+  expect(first.mcpToken).not.toBe(first.token);
+  await first.close();
+  const second = await startTestServer({ dataDir: first.dataDir });
+  expect(second.mcpToken).toBe(first.mcpToken);
+});
+
 it("stays the same after a restart", async () => {
   const first = await startTestServer();
   await first.close();
@@ -26,6 +35,7 @@ it.skipIf(process.platform === "win32")("only the user can read the data", async
   await startTestServer({ dataDir });
   expect(permissions(dataDir)).toBe("700");
   expect(permissions(join(dataDir, "token"))).toBe("600");
+  expect(permissions(join(dataDir, "mcp-token"))).toBe("600");
   expect(permissions(join(dataDir, "tamarindo.db"))).toBe("600");
 });
 

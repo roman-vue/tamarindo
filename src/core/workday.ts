@@ -1,7 +1,15 @@
 import type { Clock } from "./clock.ts";
 import { ConflictError, DisabledError, NotFoundError, ValidationError } from "./errors.ts";
-import { calculateOvertime, type OvertimeReport } from "./overtime.ts";
-import { addDays, isLocalDate, startOfDay, validateTimeZone } from "./time-zone.ts";
+import {
+  calculateOvertime,
+  calculateWorkTime,
+  isOutsideSchedule,
+  type Overtime,
+  type OvertimeReport,
+  type WorkInput,
+  type WorkTime,
+} from "./overtime.ts";
+import { isLocalDate, utcRange, validateTimeZone } from "./time-zone.ts";
 
 // "update" is what the user sees as "actualización".
 export const SESSION_KINDS = ["normal", "update"] as const;
@@ -45,6 +53,12 @@ export interface OvertimeRange {
   to: string;
 }
 
+export interface WorkTotals {
+  worked: WorkTime;
+  /** The part of the worked time that is outside the schedule. */
+  overtime: Overtime;
+}
+
 export interface WorkdayRepository {
   isEnabled(): boolean;
   /** Saves the schedule and turns tracking on, or does nothing if it fails. */
@@ -77,6 +91,17 @@ export function createWorkdayService(
 
   function status(): WorkdayStatus {
     return { enabled: repository.isEnabled(), schedule: repository.getSchedule() };
+  }
+
+  function workBetween({ from, to }: OvertimeRange): WorkInput {
+    if (!isLocalDate(from) || !isLocalDate(to)) {
+      throw new ValidationError("Report dates must be real dates, as YYYY-MM-DD");
+    }
+    if (from > to) throw new ValidationError("The first date must not be after the last one");
+
+    const { start, end } = utcRange(from, to, timeZone);
+    const sessions = repository.listSessionsBetween(start, end);
+    return { sessions, schedule: repository.getSchedule(), from, to, timeZone, now: clock() };
   }
 
   return {
@@ -137,19 +162,22 @@ export function createWorkdayService(
     },
 
     /** Uses the current schedule, also for past days. */
-    overtimeReport({ from, to }: OvertimeRange): OvertimeReport {
+    overtimeReport(range: OvertimeRange): OvertimeReport {
       requireEnabled();
-      if (!isLocalDate(from) || !isLocalDate(to)) {
-        throw new ValidationError("Report dates must be real dates, as YYYY-MM-DD");
-      }
-      if (from > to) throw new ValidationError("The first date must not be after the last one");
+      return calculateOvertime(workBetween(range));
+    },
 
-      const sessions = repository.listSessionsBetween(
-        new Date(startOfDay(from, timeZone)).toISOString(),
-        new Date(startOfDay(addDays(to, 1), timeZone)).toISOString(),
-      );
-      const schedule = repository.getSchedule();
-      return calculateOvertime({ sessions, schedule, from, to, timeZone, now: clock() });
+    /** Work time and overtime of one local day. An active session counts up to now. */
+    totalsOf(date: string): WorkTotals {
+      requireEnabled();
+      const work = workBetween({ from: date, to: date });
+      return { worked: calculateWorkTime(work), overtime: calculateOvertime(work).total };
+    },
+
+    /** Whether the current time is outside the schedule, with or without a session. */
+    isOutsideSchedule(): boolean {
+      requireEnabled();
+      return isOutsideSchedule(clock(), repository.getSchedule(), timeZone);
     },
   };
 }

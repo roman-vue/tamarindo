@@ -28,6 +28,8 @@ export interface NotesRepository {
   listActive(): Note[];
   /** Like listActive, keeping only notes whose content contains the text. */
   searchActive(text: string): Note[];
+  /** Like listActive, from the start (included) to the end (excluded). */
+  listActiveCreatedBetween(start: string, end: string): Note[];
   save(note: Note): void;
 }
 
@@ -61,6 +63,11 @@ export function createNotesService(repository: NotesRepository, clock: Clock = (
     search(query: string): Note[] {
       const text = query.trim();
       return text === "" ? repository.listActive() : repository.searchActive(text);
+    },
+
+    /** Non-archived notes between two UTC dates. The end is excluded. */
+    createdBetween(start: string, end: string): Note[] {
+      return repository.listActiveCreatedBetween(start, end);
     },
 
     update(id: number, input: UpdateNoteInput): Note {
