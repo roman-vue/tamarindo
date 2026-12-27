@@ -140,7 +140,13 @@ export interface PanelBridge {
   markTaskDone(id: number): Promise<Result>;
   markTaskPending(id: number): Promise<Result>;
   createNote(content: string): Promise<Result>;
-  listNotes(input: { status: NoteStatus; text: string }): Promise<Result<ListedNote[]>>;
+  /** Sends only what is drawn: up to the limit, or up to the note to include. */
+  listNotes(input: {
+    status: NoteStatus;
+    text: string;
+    limit: number;
+    include?: number;
+  }): Promise<Result<{ notes: ListedNote[]; total: number }>>;
   updateNote(input: { id: number; content: string }): Promise<Result>;
   markNoteDone(id: number): Promise<Result>;
   markNotePending(id: number): Promise<Result>;
@@ -212,6 +218,8 @@ export interface PanelTexts {
   doneNotes: string;
   archived: string;
   emptyList: string;
+  /** With {shown} and {total}. */
+  seeMore: string;
   done: string;
   edit: string;
   restore: string;

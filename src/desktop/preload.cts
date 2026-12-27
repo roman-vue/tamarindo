@@ -2,8 +2,11 @@ const { contextBridge, ipcRenderer } = require("electron") as typeof import("ele
 
 // One small function for each action. The page never gets ipcRenderer.
 contextBridge.exposeInMainWorld("tamarindo", {
-  onMood(listener: (mood: string) => void): void {
-    ipcRenderer.on("mood", (_event, mood: string) => listener(mood));
+  onLook(listener: (look: string) => void): void {
+    ipcRenderer.on("look", (_event, look: string) => listener(look));
+  },
+  onOneTime(listener: (animation: string) => void): void {
+    ipcRenderer.on("one-time", (_event, animation: string) => listener(animation));
   },
   onScale(listener: (scale: number) => void): void {
     ipcRenderer.on("scale", (_event, scale: number) => listener(scale));

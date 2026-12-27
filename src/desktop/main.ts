@@ -16,7 +16,6 @@ import {
   type Tray,
 } from "electron";
 import { SCALES, type Scale } from "../core/companion.ts";
-import type { Mood } from "../core/mood.ts";
 import type { CurrentState } from "../core/state.ts";
 import { readConfig, type Config } from "../server/config.ts";
 import { describeError } from "../server/errors.ts";
@@ -28,6 +27,7 @@ import { createApiClient } from "./api-client.ts";
 import { BUBBLE_PAGE, createBubbleWindow } from "./bubble-window.ts";
 import { createCompanionSize } from "./companion-size.ts";
 import { handleActions } from "./ipc.ts";
+import { chooseLook, type Look, type OneTime } from "./look.ts";
 import { describeStartError, messagesFor } from "./messages.ts";
 import { createPageHandler, PAGE_SCHEME, PAGE_URL } from "./page-protocol.ts";
 import { createPanelActions, describePanelError } from "./panel-actions.ts";
@@ -49,6 +49,7 @@ let server: RunningServer | undefined;
 let poller: StatePoller | undefined;
 let alarm: PomodoroAlarm | undefined;
 let panel: PanelWindow | undefined;
+let celebrate: (() => void) | undefined;
 let window: BrowserWindow | undefined;
 // Electron removes them if nothing keeps a reference.
 let tray: Tray | undefined;
@@ -101,6 +102,8 @@ async function start(config: Config): Promise<void> {
     onChange: (change) => {
       // Only this window has a size, and it changes it by itself.
       if (change === "companion") return;
+      // Before the new look is read, which then waits for the celebration.
+      if (change === "routine_finished") celebrate?.();
       void poller?.refresh(change);
       panel?.notifyChange(change);
     },
@@ -141,11 +144,12 @@ async function start(config: Config): Promise<void> {
   };
 
   let state: CurrentState | undefined;
-  let shownMood: Mood | undefined;
-  const showMood = (mood: Mood) => {
-    shownMood = mood;
-    companion.webContents.send("mood", mood);
+  const showLook = (look: Look) => companion.webContents.send("look", look);
+  // Not kept for later: a party for something old would be strange.
+  const playOnce = (animation: OneTime) => {
+    if (companion.isVisible()) companion.webContents.send("one-time", animation);
   };
+  celebrate = () => playOnce("celebrate");
   const statePoller = createStatePoller({
     readState: api.state,
     onState: (newState, change) => {
@@ -154,7 +158,7 @@ async function start(config: Config): Promise<void> {
       state = newState;
       alarm?.update(newState.pomodoro, newState.routine);
       if (!companion.isVisible()) return;
-      if (newState.mood !== shownMood) showMood(newState.mood);
+      showLook(chooseLook(newState));
       const phrase = choosePhrase(messages.phrases, previous, newState, change, new Date());
       if (phrase !== null) bubble.say(phrase);
     },
@@ -190,7 +194,10 @@ async function start(config: Config): Promise<void> {
     event.preventDefault();
     companion.hide();
   });
-  companion.on("show", () => statePoller.start());
+  companion.on("show", () => {
+    playOnce("greet");
+    statePoller.start();
+  });
   companion.on("hide", () => {
     statePoller.stop();
     panelWindow.close();
@@ -203,9 +210,14 @@ async function start(config: Config): Promise<void> {
     messages,
     openPanel,
     quit: () => app.quit(),
-    // The next poll brings the real mood back.
-    previewMood: dev ? showMood : undefined,
+    // The next poll brings the real look back.
+    preview: dev ? preview : undefined,
   });
+
+  function preview(name: Look | OneTime): void {
+    if (name === "greet" || name === "celebrate") playOnce(name);
+    else showLook(name);
+  }
 
   const showCompanion = () => {
     companion.showInactive();

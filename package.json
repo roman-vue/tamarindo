@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit && tsc -p src/desktop/page --noEmit",
     "build": "node -e \"fs.rmSync('dist/build',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && tsc -p src/desktop/page",
     "desktop": "npm run build && electron .",
-    "package:linux": "npm run build && electron-builder --linux"
+    "package:linux": "npm run build && electron-builder --linux",
+    "measure": "node scripts/measure.ts"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",

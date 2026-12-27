@@ -80,7 +80,7 @@ async function setup({ unansweredSessionId = null as number | null } = {}) {
     load: async () => (await call("load")).data,
     /** The notes of the full view. */
     findNotes: async (status: string, text = "") =>
-      (await call("list-notes", { status, text })).data,
+      (await call("list-notes", { status, text, limit: 50 })).data.notes,
     setLocalTime: (time: string) => {
       now = new Date(`2026-12-21T${time}-05:00`);
     },
@@ -103,6 +103,24 @@ describe("notes", () => {
     expect(await findNotes("pending", "NOTE 1")).toEqual([]);
   });
 
+  it("sends only the notes to draw, and counts all of them", async () => {
+    const { call } = await setup();
+    for (let i = 1; i <= 7; i++) await call("create-note", `Note ${i}`);
+    const list = async (input: object) => {
+      const base = { status: "pending", text: "note", limit: 3 };
+      const { notes, total } = (await call("list-notes", { ...base, ...input })).data;
+      return [notes.map(({ id }: { id: number }) => id), total];
+    };
+    expect(await list({})).toEqual([[7, 6, 5], 7]);
+    expect(await list({ limit: 7 })).toEqual([[7, 6, 5, 4, 3, 2, 1], 7]);
+    // The one that was being edited is there, even if it is further down. In whole
+    // pages, because the button says how many are drawn.
+    expect(await list({ include: 3 })).toEqual([[7, 6, 5, 4, 3, 2], 7]);
+    expect(await list({ include: 6 })).toEqual([[7, 6, 5], 7]);
+    expect(await list({ include: 99 })).toEqual([[7, 6, 5], 7]);
+    expect((await call("list-notes", { status: "pending", text: "", limit: 0 })).ok).toBe(false);
+  });
+
   it("goes back to pending", async () => {
     const { call, findNotes } = await setup();
     await call("create-note", "Call");
@@ -115,7 +133,7 @@ describe("notes", () => {
   it("lists every note by status, with the date of that status", async () => {
     const { call, setLocalTime } = await setup();
     const list = async (status: string, text = "") =>
-      (await call("list-notes", { status, text })).data;
+      (await call("list-notes", { status, text, limit: 50 })).data.notes;
     for (let i = 1; i <= 7; i++) await call("create-note", `Note ${i}`);
     expect(await list("pending")).toHaveLength(7);
 
@@ -593,7 +611,7 @@ describe("privacy", () => {
     await call("create-note", "Hello");
     const answers = JSON.stringify([
       await call("load"),
-      await call("list-notes", { status: "pending", text: "" }),
+      await call("list-notes", { status: "pending", text: "", limit: 50 }),
       await call("load-tasks", []),
       await call("create-note", ""),
     ]);

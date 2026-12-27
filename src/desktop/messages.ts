@@ -1,7 +1,7 @@
 import type { CsvFormat } from "../core/history-csv.ts";
-import type { Mood } from "../core/mood.ts";
 import { BackupError } from "../db/backup.ts";
 import { DamagedTokenError } from "../server/token.ts";
+import type { Look, OneTime } from "./look.ts";
 import type { PanelTexts } from "./panel-contract.ts";
 import type { AlarmKind } from "./pomodoro-alarm.ts";
 
@@ -52,7 +52,7 @@ export interface Messages {
   size: string;
   quit: string;
   preview: string;
-  moods: Record<Mood, string>;
+  looks: Record<Look | OneTime, string>;
   /** The notification when the time of something ends. */
   alarms: Record<AlarmKind, { title: string; body: string }>;
   phrases: Phrases;
@@ -73,8 +73,17 @@ const es: Messages = {
   hide: "Ocultar",
   size: "Tamaño",
   quit: "Salir",
-  preview: "Ver ánimo",
-  moods: { calm: "Tranquilo", happy: "Feliz", tired: "Cansado", sad: "Triste" },
+  preview: "Ver animación",
+  looks: {
+    tired: "Cansado",
+    focus: "Concentrado",
+    break: "Descanso",
+    happy: "Feliz",
+    sad: "Triste",
+    calm: "Tranquilo",
+    greet: "Saludo",
+    celebrate: "Celebra",
+  },
   alarms: {
     pomodoro: {
       title: "Se acabó el tiempo",
@@ -113,6 +122,7 @@ const es: Messages = {
     doneNotes: "Hechas",
     archived: "Archivadas",
     emptyList: "No hay notas aquí.",
+    seeMore: "Ver más ({shown} de {total})",
     done: "Hecha",
     edit: "Editar",
     restore: "Restaurar",
@@ -354,8 +364,17 @@ const en: Messages = {
   hide: "Hide",
   size: "Size",
   quit: "Quit",
-  preview: "Preview mood",
-  moods: { calm: "Calm", happy: "Happy", tired: "Tired", sad: "Sad" },
+  preview: "Preview animation",
+  looks: {
+    tired: "Tired",
+    focus: "Focused",
+    break: "On a break",
+    happy: "Happy",
+    sad: "Sad",
+    calm: "Calm",
+    greet: "Greeting",
+    celebrate: "Celebration",
+  },
   alarms: {
     pomodoro: {
       title: "Time is up",
@@ -394,6 +413,7 @@ const en: Messages = {
     doneNotes: "Done",
     archived: "Archived",
     emptyList: "There are no notes here.",
+    seeMore: "See more ({shown} of {total})",
     done: "Done",
     edit: "Edit",
     restore: "Restore",

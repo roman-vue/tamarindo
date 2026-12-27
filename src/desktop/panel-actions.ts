@@ -116,8 +116,19 @@ export function createPanelActions(options: PanelActionsOptions): Record<string,
       draft = "";
     }),
     "panel:list-notes": action(
-      z.strictObject({ status: z.enum(NOTE_STATUSES), text: noteText }),
-      async ({ status, text }) => (await api.findNotes(status, text)).map(toListedNote),
+      z.strictObject({
+        status: z.enum(NOTE_STATUSES),
+        text: noteText,
+        limit: z.int().positive(),
+        include: noteId.optional(),
+      }),
+      async ({ status, text, limit, include }) => {
+        const found = await api.findNotes(status, text);
+        const position = found.findIndex(({ id }) => id === include);
+        const pages = Math.max(1, Math.ceil((position + 1) / limit));
+        const notes = found.slice(0, pages * limit).map(toListedNote);
+        return { notes, total: found.length };
+      },
     ),
     "panel:update-note": action(
       z.strictObject({ id: noteId, content: noteText }),

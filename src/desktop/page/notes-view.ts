@@ -1,5 +1,6 @@
 import type { NoteStatus } from "../../core/notes.ts";
 import type { EditDraft, ListedNote, PanelBridge, PanelTexts, Result } from "../panel-contract.ts";
+import { createPaging } from "./paging.ts";
 
 const SEARCH_DELAY_MS = 150;
 // Written here because the page only takes types from the core.
@@ -12,6 +13,8 @@ export interface NotesViewOptions {
     back: HTMLButtonElement;
     search: HTMLInputElement;
     list: HTMLElement;
+    /** Draws the next notes of a long list. */
+    more: HTMLButtonElement;
     empty: HTMLElement;
   };
   panel: PanelBridge;
@@ -27,9 +30,10 @@ export type NotesView = ReturnType<typeof createNotesView>;
 /** Every note, in three lists. While one is being edited, the rest waits. */
 export function createNotesView(options: NotesViewOptions) {
   const { panel, texts, run, showMessage } = options;
-  const { tabs, back, search, list, empty } = options.elements;
+  const { tabs, back, search, list, more, empty } = options.elements;
   const tabButtons = [...tabs.querySelectorAll<HTMLButtonElement>("button")];
   const day = new Intl.DateTimeFormat(options.locale, { dateStyle: "medium" });
+  const paging = createPaging();
   let status: NoteStatus = "pending";
   let stopEditing: (() => void) | undefined;
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -39,29 +43,49 @@ export function createNotesView(options: NotesViewOptions) {
   for (const tab of tabButtons) {
     tab.addEventListener("click", () => {
       status = tab.dataset["status"] as NoteStatus;
+      paging.reset();
       void refresh();
     });
   }
   search.addEventListener("input", () => {
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => void refresh(), SEARCH_DELAY_MS);
+    searchTimer = setTimeout(() => {
+      paging.reset();
+      void refresh();
+    }, SEARCH_DELAY_MS);
+  });
+  more.addEventListener("click", async () => {
+    const position = paging.more();
+    await refresh();
+    // The button may be gone, and the keyboard goes on from the new ones.
+    focusControl(position, status === "archived" ? "restore" : "done");
   });
 
-  async function refresh(): Promise<void> {
+  async function refresh(include?: number): Promise<void> {
     // A change from the AI must not take away what the user is writing.
     if (stopEditing) return;
     const id = ++lastRead;
     for (const tab of tabButtons) {
       tab.setAttribute("aria-pressed", String(tab.dataset["status"] === status));
     }
-    const found = await panel.listNotes({ status, text: search.value });
+    const found = await panel.listNotes({
+      status,
+      text: search.value,
+      limit: paging.limit(),
+      ...(include !== undefined && { include }),
+    });
     if (id !== lastRead || stopEditing) return;
     if (!found.ok) return showMessage(found.error);
     const focused = focusedControl();
-    shown = found.data;
+    const { notes, total } = found.data;
+    shown = notes;
+    paging.include(shown.length - 1);
     list.replaceChildren(...shown.map(createItem));
+    const label = paging.label(total, texts);
+    more.hidden = label === null;
+    more.textContent = label;
     if (focused) focusControl(focused.position, focused.name);
-    empty.hidden = found.data.length > 0;
+    empty.hidden = total > 0;
     empty.textContent = search.value.trim() === "" ? texts.emptyList : texts.noMatches;
   }
 
@@ -146,7 +170,7 @@ export function createNotesView(options: NotesViewOptions) {
     editor.append(field, actions);
 
     const position = [...list.children].indexOf(item);
-    const rest = [tabs, back, search, ...list.children].filter((other) => other !== item);
+    const rest = [tabs, back, search, more, ...list.children].filter((other) => other !== item);
     for (const other of rest) (other as HTMLElement).inert = true;
     body.replaceWith(editor);
     field.focus();
@@ -183,14 +207,15 @@ export function createNotesView(options: NotesViewOptions) {
   }
 
   return {
-    refresh,
+    refresh: () => refresh(),
     /** Opens the editor again with what the user wrote before closing the panel. */
     async resume(draft: EditDraft): Promise<void> {
       const others = NOTE_STATUSES.filter((other) => other !== draft.status);
       search.value = "";
       // Another client may have moved the note to another list.
       for (status of [draft.status, ...others]) {
-        await refresh();
+        paging.reset();
+        await refresh(draft.id);
         const position = shown.findIndex(({ id }) => id === draft.id);
         const item = list.children[position] as HTMLElement | undefined;
         const body = item?.querySelector<HTMLElement>(".body");

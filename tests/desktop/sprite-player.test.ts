@@ -30,6 +30,10 @@ describe("sprite sheet", () => {
       ["feliz", 1, [100, 100, 100, 100, 100, 100], 5],
       ["cansado", 2, [250, 300, 500, 300, 250], 4],
       ["triste", 3, [250, 250, 300, 300], 3],
+      ["concentrado", 4, [150, 120, 120, 120, 120, 150], 5],
+      ["descanso", 5, [200, 250, 500, 250, 200], 4],
+      ["saludo", 6, [120, 120, 120, 120, 120, 120], 5],
+      ["celebra", 7, [120, 110, 140, 110, 140, 200], 5],
     ]);
   });
 
@@ -83,6 +87,20 @@ describe("sprite player", () => {
     vi.runAllTimers();
     expect(drawn).toHaveLength(7);
     expect(drawn.every((frame) => frame.endsWith(",64"))).toBe(true);
+  });
+
+  it("goes to a rest frame at once, and tells nobody that a row ended", () => {
+    const { player, drawn } = setup();
+    const onEnd = vi.fn();
+    player.play("saludo", onEnd);
+    vi.advanceTimersByTime(120);
+    player.rest("feliz");
+    expect(drawn.at(-1)).toBe("320,64");
+    expect(vi.getTimerCount()).toBe(0);
+    expect(onEnd).not.toHaveBeenCalled();
+    player.play("saludo", onEnd);
+    vi.runAllTimers();
+    expect(onEnd).toHaveBeenCalledTimes(1);
   });
 
   it("shows only the rest frame with reduced motion", () => {

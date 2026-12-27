@@ -1,9 +1,8 @@
 import { Menu, nativeImage, Tray, type BrowserWindow, type MenuItemConstructorOptions } from "electron";
-import type { Mood } from "../core/mood.ts";
+import { LOOKS, ONE_TIME, type Look, type OneTime } from "./look.ts";
 import type { Messages } from "./messages.ts";
 
 const ICON_SIZE = 32;
-const MOODS: readonly Mood[] = ["calm", "happy", "tired", "sad"];
 
 export interface TrayOptions {
   iconPath: string;
@@ -12,11 +11,11 @@ export interface TrayOptions {
   openPanel(): void;
   quit(): void;
   /** Only in development. */
-  previewMood?: ((mood: Mood) => void) | undefined;
+  preview?: ((animation: Look | OneTime) => void) | undefined;
 }
 
 export function createTray(options: TrayOptions): Tray {
-  const { iconPath, window, messages, openPanel, quit, previewMood } = options;
+  const { iconPath, window, messages, openPanel, quit, preview } = options;
   const icon = nativeImage.createFromPath(iconPath).resize({ width: ICON_SIZE, quality: "best" });
   const tray = new Tray(icon);
   const toggle = () => (window.isVisible() ? window.hide() : window.show());
@@ -27,10 +26,10 @@ export function createTray(options: TrayOptions): Tray {
       { label: messages.openPanel, click: openPanel },
       { label: window.isVisible() ? messages.hide : messages.show, click: toggle },
     ];
-    if (previewMood) {
-      const submenu = MOODS.map((mood) => ({
-        label: messages.moods[mood],
-        click: () => previewMood(mood),
+    if (preview) {
+      const submenu = [...LOOKS, ...ONE_TIME].map((name) => ({
+        label: messages.looks[name],
+        click: () => preview(name),
       }));
       items.push({ label: messages.preview, submenu });
     }

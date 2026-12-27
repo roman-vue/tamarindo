@@ -1,5 +1,6 @@
 import type { Task, TaskStatus } from "../../core/tasks.ts";
 import type { PanelBridge, PanelTexts, Result } from "../panel-contract.ts";
+import { createPaging } from "./paging.ts";
 import { describeTask } from "./task-text.ts";
 
 type Control = HTMLButtonElement | HTMLInputElement;
@@ -13,6 +14,8 @@ export interface TasksViewOptions {
     tabs: HTMLElement;
     back: HTMLButtonElement;
     list: HTMLElement;
+    /** Draws the next tasks of a long list. */
+    more: HTMLButtonElement;
     empty: HTMLElement;
   };
   panel: PanelBridge;
@@ -28,10 +31,11 @@ export type TasksView = ReturnType<typeof createTasksView>;
 /** The short list of the panel, and the view with every task. */
 export function createTasksView(options: TasksViewOptions) {
   const { panel, locale, texts, run, showMessage } = options;
-  const { short, all, tabs, back, list, empty } = options.elements;
+  const { short, all, tabs, back, list, more, empty } = options.elements;
   const tabButtons = [...tabs.querySelectorAll<HTMLButtonElement>("button")];
   /** What the user marked in the short list. It stays there until the panel closes. */
   const touched = new Set<number>();
+  const paging = createPaging();
   let status: TaskStatus = "pending";
   let stopEditing: (() => void) | undefined;
   let lastShort = 0;
@@ -40,9 +44,16 @@ export function createTasksView(options: TasksViewOptions) {
   for (const tab of tabButtons) {
     tab.addEventListener("click", () => {
       status = tab.dataset["status"] as TaskStatus;
+      paging.reset();
       void refresh();
     });
   }
+  more.addEventListener("click", async () => {
+    const position = paging.more();
+    await refresh();
+    // The button may be gone, and the keyboard goes on from the new ones.
+    focusControl(position, "done");
+  });
 
   async function refreshShort(): Promise<void> {
     const id = ++lastShort;
@@ -93,7 +104,10 @@ export function createTasksView(options: TasksViewOptions) {
     if (!found.ok) return showMessage(found.error);
     const active = document.activeElement as HTMLElement | null;
     const position = [...list.children].findIndex((item) => item.contains(active));
-    list.replaceChildren(...found.data.map(createItem));
+    list.replaceChildren(...paging.cut(found.data).map(createItem));
+    const label = paging.label(found.data.length, texts);
+    more.hidden = label === null;
+    more.textContent = label;
     if (position !== -1) focusControl(position, active?.dataset["control"]);
     empty.hidden = found.data.length > 0;
   }
@@ -167,7 +181,7 @@ export function createTasksView(options: TasksViewOptions) {
     editor.append(field, actions);
 
     const position = [...list.children].indexOf(item);
-    const rest = [tabs, back, ...list.children].filter((other) => other !== item) as HTMLElement[];
+    const rest = [tabs, back, more, ...list.children].filter((other) => other !== item) as HTMLElement[];
     for (const other of rest) other.inert = true;
     item.querySelector<HTMLInputElement>("input")!.disabled = true;
     body.replaceWith(editor);
@@ -223,6 +237,7 @@ export function createTasksView(options: TasksViewOptions) {
     /** Always starts with the pending ones. */
     async open(): Promise<void> {
       status = "pending";
+      paging.reset();
       await refresh();
     },
     /** True if there was something to cancel. */

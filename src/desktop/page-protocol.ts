@@ -28,6 +28,8 @@ const FILES: Record<string, { path: string; type: string }> = {
   "/": pageFile("index.html", HTML),
   "/style.css": pageFile("style.css", CSS),
   "/page.js": scriptFile("page.js"),
+  "/paging.js": scriptFile("paging.js"),
+  "/animator.js": scriptFile("animator.js"),
   "/sprite-player.js": scriptFile("sprite-player.js"),
   "/drag.js": scriptFile("drag.js"),
   "/jump.js": scriptFile("jump.js"),

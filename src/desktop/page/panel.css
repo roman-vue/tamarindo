@@ -206,6 +206,10 @@ button.small,
   list-style: none;
 }
 
+.full-list + button {
+  margin: 8px 4px;
+}
+
 .full-list li {
   display: flex;
   align-items: flex-start;

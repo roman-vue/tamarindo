@@ -1,12 +1,13 @@
-import type { Mood } from "../../core/mood.ts";
+import type { Look, OneTime } from "../look.ts";
+import { CELEBRATION, createAnimator, GREETING } from "./animator.ts";
 import { createPressTracker, type Grip } from "./drag.ts";
-import { createJump } from "./jump.ts";
-import { createSpritePlayer, type SpriteSheet } from "./sprite-player.ts";
+import type { SpriteSheet } from "./sprite-player.ts";
 
 declare global {
   interface Window {
     tamarindo: {
-      onMood(listener: (mood: Mood) => void): void;
+      onLook(listener: (look: Look) => void): void;
+      onOneTime(listener: (animation: OneTime) => void): void;
       onScale(listener: (scale: number) => void): void;
       click(): Promise<unknown>;
       openMenu(): Promise<unknown>;
@@ -18,17 +19,21 @@ declare global {
 }
 
 // The sheet comes from the artist with Spanish names.
-const SPRITE_NAMES: Record<Mood, string> = {
-  calm: "tranquilo",
-  happy: "feliz",
+const LOOK_NAMES: Record<Look, string> = {
   tired: "cansado",
+  focus: "concentrado",
+  break: "descanso",
+  happy: "feliz",
   sad: "triste",
+  calm: "tranquilo",
 };
+const ONE_TIME_NAMES = { greet: GREETING, celebrate: CELEBRATION } as const;
 
 const sprite = document.querySelector<HTMLElement>("#sprite")!;
 const companion = loadSheet().then(createCompanion);
-// Subscribes before the sheet is ready, so the first mood is never lost.
-window.tamarindo.onMood(async (mood) => (await companion).play(SPRITE_NAMES[mood]));
+// Subscribes before the sheet is ready, so the first look is never lost.
+window.tamarindo.onLook(async (look) => (await companion).setLook(LOOK_NAMES[look]));
+window.tamarindo.onOneTime(async (name) => (await companion).playOnce(ONE_TIME_NAMES[name]));
 window.tamarindo.onScale(async (scale) => (await companion).setScale(scale));
 
 listenToPointer();
@@ -38,11 +43,14 @@ function listenToPointer(): void {
   const press = createPressTracker({
     onClick: clickCompanion,
     onDragStart: (grip) => {
-      void companion.then(({ stopJump }) => stopJump());
+      void companion.then(({ startDrag: stop }) => stop());
       void startDrag(grip);
     },
     onDragMove: () => void moveDrag(),
-    onDragEnd: () => void endDrag(),
+    onDragEnd: () => {
+      void companion.then(({ endDrag: resume }) => resume());
+      void endDrag();
+    },
   });
 
   sprite.addEventListener("pointerdown", (event) => {
@@ -96,33 +104,21 @@ function createCompanion(sheet: SpriteSheet) {
   }
 
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
-  const prefersReducedMotion = () => motion.matches;
-  const player = createSpritePlayer({
+  const animator = createAnimator({
     sheet,
-    draw: (x, y) => {
+    drawFrame: (x, y) => {
       frame = { x, y };
       draw();
     },
-    prefersReducedMotion,
-  });
-  const jump = createJump({
-    draw: (newHeight) => {
+    drawHeight: (newHeight) => {
       height = newHeight;
       draw();
     },
-    prefersReducedMotion,
+    prefersReducedMotion: () => motion.matches,
   });
 
   return {
-    play(name: string): void {
-      jump.cancel();
-      player.play(name);
-    },
-    // Some frames of a mood touch the top, and there he is moving already.
-    jump(): void {
-      if (!player.isPlaying()) jump.start();
-    },
-    stopJump: jump.cancel,
+    ...animator,
     setScale(newScale: number): void {
       scale = newScale;
       draw();
