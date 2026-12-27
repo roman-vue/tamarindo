@@ -69,7 +69,7 @@ function setup({ timeZone = "America/Bogota", now = "2026-12-27T12:00-05:00" } =
 }
 
 describe("one week", () => {
-  // The example of the plan: normal and update overtime are never mixed.
+  // The example of the design: normal and update overtime are never mixed.
   it("shows each day and the total, with both kinds of overtime apart", () => {
     const { history, work, focus } = setup();
     work("2026-12-21T07:30-05:00", "2026-12-21T18:00-05:00");

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -401,4 +402,10 @@ describe("privacy", () => {
       expect(server.logs.join()).not.toContain(secret);
     }
   });
+});
+
+it("tells the AI the version of the app", async () => {
+  const { client } = await connectMcp(await startTestServer());
+  const { version } = JSON.parse(readFileSync("package.json", "utf8"));
+  expect(client.getServerVersion()).toMatchObject({ name: "tamarindo", version });
 });

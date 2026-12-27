@@ -19,7 +19,7 @@ import {
   summaryQuery,
 } from "./validation.ts";
 
-const SERVER_INFO = { name: "tamarindo", version: "0.1.0" };
+const SERVER_INFO = { name: "tamarindo", version: "1.0.0" };
 // Keeps the answers short for the AI. The HTTP API has no limit.
 const MAX_NOTES = 20;
 const MAX_TASKS = 20;

@@ -100,7 +100,7 @@ describe("schedule", () => {
 });
 
 describe("workday and overtime", () => {
-  // The "back at night" case of the plan: everything belongs to Monday.
+  // The "back at night" case of the design: everything belongs to Monday.
   it("reports 1 normal hour and 2 update hours", async () => {
     const { send, setTime } = await startEnabledServer();
     setTime("2026-12-21T07:30:00-05:00");

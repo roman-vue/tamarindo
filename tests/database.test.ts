@@ -16,7 +16,7 @@ const START = "2026-12-26T12:30:00.000Z";
 const END = "2026-12-26T13:00:00.000Z";
 
 describe("database schema", () => {
-  it("creates the eight tables of the plan", () => {
+  it("creates the eight tables of the design", () => {
     const { db } = createTempDatabase();
     const tables = db
       .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")

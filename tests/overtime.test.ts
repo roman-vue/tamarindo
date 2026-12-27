@@ -53,7 +53,7 @@ function setup(sessions: Session[], { timeZone = "America/Bogota", schedule = WE
 const FROM = "2026-12-18";
 const TO = "2026-12-24";
 
-describe("overtime cases of the plan", () => {
+describe("overtime cases of the design", () => {
   it("normal day: Monday 7:30-17:00 has none", () => {
     const { report } = setup([["2026-12-21T07:30-05:00", "2026-12-21T17:00-05:00"]]);
     expect(report(FROM, TO)).toEqual({ days: [["2026-12-21", 0, 0]], total: [0, 0] });

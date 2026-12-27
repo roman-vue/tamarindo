@@ -1,50 +1,52 @@
 # Tamarindo
 
-Compañero de escritorio local: notas, pomodoro y registro de jornada. Un servidor local con varios clientes: la ventana de Electron y cualquier IA por MCP.
+A local desktop companion: notes, tasks, pomodoro and work hours. One local server with several clients: the Electron window and any AI through MCP.
 
-- Este repo es el proyecto **Tamarindo**, aunque la carpeta sea un worktree con otra ruta.
-- Plan completo: `docs/plan.md`. Lee la sección de tu tarea antes de proponer cambios. Si algo contradice el plan, pregunta.
+- This repo is the project **Tamarindo**, even if the folder is a worktree with another name.
+- The full design is in `docs/design.md`. Read the section of your task before you propose changes. If something contradicts the design, ask.
 
 ## Stack
-- TypeScript estricto, Node.js, Express, SQLite, Vitest, SDK oficial de MCP, Electron.
-- Framework HTTP: Express. Usa menos memoria, arranca más rápido y las reglas ya viven en `src/core`.
+- Strict TypeScript, Node.js, Express, SQLite, Vitest, the official MCP SDK, Electron.
+- HTTP framework: Express. It uses less memory, starts faster, and the rules already live in `src/core`.
 
-## Arquitectura
-- `src/core`: reglas de negocio. No importa Electron, ni HTTP, ni MCP.
-- `src/db`: esquema y repositorios. Solo el servidor abre la base de datos.
-- `src/server`: API y `/mcp`. Los dos llaman a los servicios de `core`; no repiten reglas.
-- `src/desktop`: ventana y personaje. Lee y cambia datos solo por HTTP; `onChange` del servidor solo le avisa qué cambió.
+## Architecture
+- `src/core`: business rules. It does not import Electron, HTTP or MCP.
+- `src/db`: schema and repositories. Only the server opens the database.
+- `src/server`: the API and `/mcp`. Both call the services of `core`; they do not repeat rules.
+- `src/desktop`: the window and the character. It reads and changes data only through HTTP; `onChange` of the server only says what changed.
 
-## Reglas que no se rompen
-- Fechas guardadas en UTC. El día de una jornada se decide con la hora local (America/Bogota en los tests).
-- Horas extra y ánimo se calculan; no se guardan.
-- Máximo un pomodoro y una jornada activos a la vez.
-- El servidor escucha solo en `127.0.0.1`, exige token y valida `Host` y `Origin`.
-- La IA no puede editar, marcar como hechas, archivar ni restaurar notas, ni cambiar la jornada. Tampoco marcar, editar ni borrar tareas. Tampoco corregir, borrar o exportar el historial, ni cambiar cuánto se conserva. Tampoco conectar o desconectar programas, ni cambiar el token.
-- La configuración de otros programas de IA nunca se edita a mano: solo con su comando oficial, sin shell y después de un "sí". En los tests, siempre con configuración temporal.
-- El historial antiguo solo se borra después de un "sí" a lo que se mostró. Nunca notas, tareas pendientes, rutinas ni nada activo.
-- Antes de actualizar una base existente se guarda una copia. Si la copia falla, no se actualiza.
-- No registrar teclas ni capturas. No escribir en los logs el contenido de las notas ni el token.
-- En los textos es "compañero", nunca "mascota".
+## Rules that must not break
+- Dates are stored in UTC. The day of a workday depends on the local time (America/Bogota in the tests).
+- Overtime and mood are calculated, not stored.
+- At most one active pomodoro and one active workday.
+- The server listens only on `127.0.0.1`, requires a token, and checks `Host` and `Origin`.
+- The AI cannot edit, mark as done, archive or restore notes, or change the workday. It cannot mark, edit or delete tasks. It cannot correct, delete or export the history, or change how long it is kept. It cannot connect or disconnect programs, or change the token or the language.
+- The settings of other AI programs are never edited by hand: only with their official command, without a shell and after a "yes". In the tests, always with temporary settings.
+- Old history is only deleted after a "yes" to what was shown. Never notes, pending tasks, routines or anything active.
+- A copy is saved before an existing database is upgraded. If the copy fails, there is no upgrade.
+- Do not record keys or screenshots. Do not write the content of notes or the token in the logs.
+- The pages never send an address to open. The main process opens only the fixed one.
+- In every text, Tamarindo is a "companion" ("compañero" in Spanish).
 
-## Idioma
-- Código, comentarios y nombres de tests en inglés.
+## Language
+- Code, comments, test names and documents are in English. `README.es.md` is the exception.
+- The app has every text in Spanish and in English. What the user writes is never translated.
 
 ## Tests
-- Cada regla de negocio lleva su test. Los casos de horas extra están en `docs/plan.md`.
-- Un bug se arregla empezando por un test que falle.
-- No cambies un test solo para que pase.
-- Usa una base de datos temporal, nunca la real.
+- Every business rule has its test. The overtime cases are in `docs/design.md`.
+- A bug fix starts with a test that fails.
+- Do not change a test only to make it pass.
+- Use a temporary database, never the real one.
 
-## Comandos
-- `npm ci`: instala las dependencias, pero no el binario de Electron.
-- `npx install-electron`: descarga ese binario. Hace falta una vez después de `npm ci`, antes de `npm run desktop`.
-- `npm run dev`: servidor local con datos de desarrollo, nunca los reales, en el puerto 4781; se reinicia al cambiar el código.
-- `npm run desktop`: compila y abre la ventana en desarrollo. Levanta su propio servidor en el 4781, así que no corre a la vez que `npm run dev`.
-- `npm run package:linux`: genera el AppImage en `dist/package/`. Usa los datos reales y el puerto 4780.
-- `npm run test:watch`: tests en modo watch.
-- `npm test`: todos los tests, una vez.
-- `npm run typecheck`: revisa los tipos.
+## Commands
+- `npm ci`: installs the dependencies, but not the Electron binary.
+- `npx install-electron`: downloads that binary. Needed once after `npm ci`, before `npm run desktop`.
+- `npm run dev`: local server with development data, never the real data, on port 4781. It restarts when the code changes.
+- `npm run desktop`: builds and opens the window in development. It starts its own server on 4781, so it does not run together with `npm run dev`.
+- `npm run package:linux`: creates the AppImage in `dist/package/`. The packaged app uses the real data and port 4780.
+- `npm run test:watch`: tests in watch mode.
+- `npm test`: all the tests, once.
+- `npm run typecheck`: checks the types.
 
-## Alcance
-Solo la v1 del plan. Las ideas nuevas van a "Después"; no se programan.
+## Scope
+Version 1 is closed. New ideas go to "Later" in `docs/design.md`; they are not built without a decision.

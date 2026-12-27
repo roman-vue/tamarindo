@@ -83,7 +83,7 @@ const taskCell = (task: string) =>
     .replace("2026-12-21;Tarea;", "");
 
 describe("history as CSV", () => {
-  it("writes the example of the plan", () => {
+  it("writes the example of the design", () => {
     const rows = rowsOf([
       createDay("2026-12-21", {
         pomodoros: [createPomodoro()],

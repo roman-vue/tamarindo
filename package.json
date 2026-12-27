@@ -1,7 +1,13 @@
 {
   "name": "tamarindo",
-  "version": "0.1.0",
-  "description": "Local desktop companion: notes, pomodoro and work time",
+  "version": "1.0.0",
+  "description": "Local desktop companion: notes, tasks, pomodoro and work hours",
+  "license": "MIT",
+  "author": "Roman Calderin",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/roman-vue/tamarindo.git"
+  },
   "private": true,
   "type": "module",
   "main": "dist/build/desktop/main.js",
@@ -15,7 +21,9 @@
     "typecheck": "tsc --noEmit && tsc -p src/desktop/page --noEmit",
     "build": "node -e \"fs.rmSync('dist/build',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && tsc -p src/desktop/page",
     "desktop": "npm run build && electron .",
-    "package:linux": "npm run build && electron-builder --linux",
+    "package:linux": "npm run build && electron-builder --linux --publish never",
+    "package:win": "npm run build && electron-builder --win --publish never",
+    "package:mac": "npm run build && electron-builder --mac --publish never",
     "measure": "node scripts/measure.ts"
   },
   "devDependencies": {

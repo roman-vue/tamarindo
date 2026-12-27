@@ -20,7 +20,7 @@ function setup({ reducedMotion = false } = {}) {
 }
 
 describe("sprite sheet", () => {
-  it("has the rows, times and rest frames of the plan", () => {
+  it("has the rows, times and rest frames of the design", () => {
     const summary = names.map((name) => {
       const { row, durationsMs, restFrame } = sheet.states[name]!;
       return [name, row, durationsMs, restFrame];

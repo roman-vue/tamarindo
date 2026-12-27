@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { Agent, request } from "node:http";
 import { connect } from "node:net";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { BackupError } from "../../src/db/backup.ts";
@@ -142,9 +142,9 @@ describe("configuration", () => {
     readConfig({ env, dev, platform: "linux", home: "/home/user" });
 
   it("uses another folder in development", () => {
-    expect(read({}).dataDir).toBe("/home/user/.local/share/tamarindo");
-    expect(read({}, true).dataDir).toBe("/home/user/.local/share/tamarindo-dev");
-    expect(read({ XDG_DATA_HOME: "/data" }, true).dataDir).toBe("/data/tamarindo-dev");
+    expect(read({}).dataDir).toBe(join("/home/user/.local/share/tamarindo"));
+    expect(read({}, true).dataDir).toBe(join("/home/user/.local/share/tamarindo-dev"));
+    expect(read({ XDG_DATA_HOME: "/data" }, true).dataDir).toBe(join("/data/tamarindo-dev"));
   });
 
   it("uses another port in development", () => {
@@ -162,7 +162,7 @@ describe("configuration", () => {
       }),
     ).toEqual({
       port: 5000,
-      dataDir: "/tmp/other",
+      dataDir: resolve("/tmp/other"),
       allowedOrigins: ["http://localhost:5173", "https://app.example"],
     });
   });

@@ -456,7 +456,7 @@ describe("workday", () => {
     expect((await load()).workday.session.kind).toBe(kind);
   });
 
-  // The "back at night" case of the plan.
+  // The "back at night" case of the design.
   it("adds up the overtime of the week", async () => {
     const { call, load, setLocalTime } = await setupEnabled();
     setLocalTime("07:30");

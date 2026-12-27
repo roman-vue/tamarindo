@@ -138,7 +138,7 @@ it("has the tasks done that day, and the ones that were already there and still 
 });
 
 describe("work", () => {
-  // The "back at night" case of the plan.
+  // The "back at night" case of the design.
   it("separates work time and overtime, and normal work from updates", () => {
     const { summary, work } = setup();
     work("2026-12-21T07:30", "2026-12-21T18:00");
@@ -149,7 +149,7 @@ describe("work", () => {
     });
   });
 
-  // The "crosses midnight" case of the plan: Friday 22:00 to 00:30.
+  // The "crosses midnight" case of the design: Friday 22:00 to 00:30.
   it("gives each day its part of a session that crosses midnight", () => {
     const { summary, work } = setup();
     work("2026-12-18T22:00", "2026-12-19T00:30", "update");

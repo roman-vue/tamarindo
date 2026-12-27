@@ -24,7 +24,7 @@ function setup() {
   };
 }
 
-it("starts with the three routines of the plan", () => {
+it("starts with the three routines of the design", () => {
   const values = setup().routines.list().map((routine) => Object.values(routine).slice(1));
   // Name, focus, short break, long break and rounds.
   expect(values).toEqual([

@@ -22,6 +22,10 @@ import {
 import { createFakePrograms, FAKE_CLAUDE } from "../helpers/fake-programs.ts";
 import { createTempFolder, startTestServer } from "../helpers/test-server.ts";
 
+// The fake programs are shell scripts, and connecting an AI does not work on Windows yet.
+const isWindows = process.platform === "win32";
+const onUnix = { describe: describe.skipIf(isWindows), it: it.skipIf(isWindows) };
+
 const OLD_URL = "http://127.0.0.1:4781/mcp";
 const TARGET = {
   name: "tamarindo",
@@ -64,7 +68,7 @@ const problem = (name: string) => new AiClientError(name as never);
 /** Only the calls that change something. */
 const changes = (calls: string[][]) => calls.filter((args) => args[1] !== "get");
 
-describe("programs", () => {
+onUnix.describe("programs", () => {
   it("says which ones are there", async () => {
     const { ai, programs } = await setup();
     expect((await ai.list()).map(({ id, installed }) => [id, installed])).toEqual([
@@ -108,7 +112,7 @@ describe("programs", () => {
   });
 });
 
-describe("Claude Code", () => {
+onUnix.describe("Claude Code", () => {
   it("connects with its own command, after the user sees it", async () => {
     const { ai, programs, server, url, connection } = await withClaude();
     const plan = await ai.plan("connect");
@@ -213,7 +217,7 @@ describe("Claude Code", () => {
   });
 });
 
-describe("test of a connection", () => {
+onUnix.describe("test of a connection", () => {
   it("makes a real request, which is not a use by an AI", async () => {
     const { ai, server, programs } = await withClaude();
     expect(await ai.test("claude-code")).toEqual({ tools: 6, client: "missing" });
@@ -253,7 +257,7 @@ describe("test of a connection", () => {
   });
 });
 
-describe("steps to copy", () => {
+onUnix.describe("steps to copy", () => {
   it("depend on what this OpenCode accepts", async () => {
     const { ai, programs } = await setup();
     const code = async () => (await ai.steps("opencode"))[0]!.code!;
@@ -283,7 +287,7 @@ describe("steps to copy", () => {
   });
 });
 
-it("never has the token in a plan, a step, an argument or the log", async () => {
+onUnix.it("never has the token in a plan, a step, an argument or the log", async () => {
   const { ai, programs, server, onFailure } = await withClaude({ url: OLD_URL });
   const shown: unknown[] = [await ai.list()];
   const plan = await ai.plan("connect");
@@ -328,7 +332,7 @@ describe("answers of the programs", () => {
   });
 });
 
-describe("runner", () => {
+onUnix.describe("runner", () => {
   it("has no shell, so a text cannot become a command", async () => {
     const folder = createTempFolder();
     const run = createRunner({ cwd: folder, env: process.env });
