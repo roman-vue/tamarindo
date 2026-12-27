@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NotFoundError, ValidationError } from "../src/core/errors.ts";
+import { ConflictError, NotFoundError, ValidationError } from "../src/core/errors.ts";
 import { createNotesService } from "../src/core/notes.ts";
 import { createNotesRepository } from "../src/db/notes-repository.ts";
 import { createTempDatabase } from "./helpers/temp-database.ts";
@@ -171,5 +171,88 @@ describe("archiving notes", () => {
   it("fails when the note does not exist", () => {
     const { notes } = setup();
     expect(() => notes.archive(999)).toThrow(NotFoundError);
+  });
+});
+
+describe("marking notes as done", () => {
+  // Done is not a change of the text, so updatedAt stays.
+  it("saves the date, keeps the first one, and can be undone", () => {
+    const { notes, setTime } = setup();
+    const note = notes.create({ content: "Call the supplier" });
+    setTime("2026-12-26T16:00:00Z");
+    const done = notes.markDone(note.id);
+    expect(done).toEqual({ ...note, doneAt: "2026-12-26T16:00:00.000Z" });
+    setTime("2026-12-26T17:00:00Z");
+    expect(notes.markDone(note.id)).toEqual(done);
+    expect(notes.markPending(note.id)).toEqual(note);
+    expect(notes.markPending(note.id)).toEqual(note);
+  });
+
+  it("does not hide the note from the list: done is not archived", () => {
+    const { notes } = setup();
+    const done = notes.markDone(notes.create({ content: "Done" }).id);
+    expect(notes.list()).toEqual([done]);
+    expect(notes.search("done")).toEqual([done]);
+  });
+
+  it("survives archiving and restoring", () => {
+    const { notes } = setup();
+    const pending = notes.create({ content: "Pending" });
+    const done = notes.markDone(notes.create({ content: "Done" }).id);
+    for (const note of [pending, done]) {
+      notes.archive(note.id);
+      expect(notes.restore(note.id)).toEqual(note);
+      expect(notes.restore(note.id)).toEqual(note);
+    }
+  });
+
+  it("does not touch an archived note, and neither does editing", () => {
+    const { notes } = setup();
+    const { id } = notes.create({ content: "Old" });
+    const archived = notes.archive(id);
+    expect(() => notes.markDone(id)).toThrow(ConflictError);
+    expect(() => notes.markPending(id)).toThrow(ConflictError);
+    expect(() => notes.update(id, { content: "New" })).toThrow(ConflictError);
+    expect(notes.withStatus("archived")).toEqual([archived]);
+  });
+
+  it("fails when the note does not exist", () => {
+    const { notes } = setup();
+    expect(() => notes.markDone(999)).toThrow(NotFoundError);
+    expect(() => notes.markPending(999)).toThrow(NotFoundError);
+    expect(() => notes.restore(999)).toThrow(NotFoundError);
+  });
+});
+
+describe("notes by status", () => {
+  it("puts each note in one list, and searches only in that list", () => {
+    const { notes } = setup();
+    const [, second, third, fourth] = ["1", "2", "3", "4"].map((n) =>
+      notes.create({ content: `Reunión ${n}` }),
+    );
+    notes.markDone(second!.id);
+    notes.archive(third!.id);
+    notes.markDone(fourth!.id);
+    notes.archive(fourth!.id);
+    expect(contents(notes.withStatus("pending", " reunion "))).toEqual(["Reunión 1"]);
+    expect(contents(notes.withStatus("done", "reunion"))).toEqual(["Reunión 2"]);
+    expect(contents(notes.withStatus("archived"))).toEqual(["Reunión 4", "Reunión 3"]);
+    expect(notes.withStatus("done", "Reunión 1")).toEqual([]);
+  });
+
+  it("shows first the last one that got there", () => {
+    const { notes, setTime } = setup();
+    const older = notes.create({ content: "older" });
+    const newer = notes.create({ content: "newer" });
+    for (const [action, status] of [
+      ["markDone", "done"],
+      ["archive", "archived"],
+    ] as const) {
+      setTime("2026-12-26T16:00:00Z");
+      notes[action](newer.id);
+      setTime("2026-12-26T17:00:00Z");
+      notes[action](older.id);
+      expect(contents(notes.withStatus(status))).toEqual(["older", "newer"]);
+    }
   });
 });

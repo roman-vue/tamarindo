@@ -8,7 +8,8 @@ import type {
   Result,
 } from "../panel-contract.ts";
 import { createCountdown } from "./countdown.ts";
-import { formatCountdown, formatDuration, toLocalInput } from "./format.ts";
+import { describeOvertime, formatCountdown, toLocalInput } from "./format.ts";
+import { createNotesView, type NotesView } from "./notes-view.ts";
 import { createScheduleForm, type ScheduleForm } from "./schedule-form.ts";
 
 declare global {
@@ -17,14 +18,15 @@ declare global {
   }
 }
 
-type View = PanelView | "settings";
+type View = PanelView | "settings" | "notes";
 
 const SEARCH_DELAY_MS = 150;
-const VIEWS: readonly View[] = ["welcome", "finish", "settings", "main"];
+const VIEWS: readonly View[] = ["welcome", "finish", "settings", "notes", "main"];
 const FIRST_FIELD: Record<View, string> = {
   welcome: "welcome-no",
   finish: "finish-time",
   settings: "track-workday",
+  notes: "search-all",
   main: "note",
 };
 
@@ -32,6 +34,7 @@ const { panel } = window;
 let data: PanelData;
 let view: View | undefined;
 let scheduleForm: ScheduleForm;
+let notesView: NotesView;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 let lastSearch = 0;
 
@@ -58,6 +61,20 @@ async function start(): Promise<void> {
       locale: data.locale,
       labels: data.texts,
     });
+    notesView = createNotesView({
+      elements: {
+        tabs: element("note-tabs"),
+        back: element<HTMLButtonElement>("notes-back"),
+        search: element<HTMLInputElement>("search-all"),
+        list: element("all-notes"),
+        empty: element("no-listed-notes"),
+      },
+      panel,
+      locale: data.locale,
+      texts: data.texts,
+      run,
+      showMessage,
+    });
     note.value = data.draft;
     await showNotes();
     render();
@@ -74,18 +91,20 @@ async function reload(): Promise<void> {
   if (!loaded.ok) return showMessage(loaded.error);
   data = loaded.data;
   await showNotes();
+  if (view === "notes") await notesView.refresh();
   render();
 }
 
 function render(): void {
-  // Settings stay open until the user leaves them.
-  if (view !== "settings") show(data.view);
+  // These stay open until the user leaves them.
+  if (view !== "settings" && view !== "notes") show(data.view);
   renderPomodoro();
   renderWorkday();
 }
 
 function show(next: View): void {
   if (view === next) return;
+  if ((view === "notes") !== (next === "notes")) void panel.setWide(next === "notes");
   view = next;
   for (const name of VIEWS) element(`view-${name}`).hidden = name !== next;
   element("open-settings").hidden = next !== "main";
@@ -137,11 +156,11 @@ function renderWorkday(): void {
     element("work-since").textContent = `${text} ${time}`;
   }
   if (weekOvertime) {
-    const { totalMs, updateMs } = weekOvertime;
-    const updates =
-      updateMs >= 60_000 ? ` (${formatDuration(updateMs)} ${data.texts.ofUpdates})` : "";
-    element("overtime").textContent = formatDuration(totalMs) + updates;
-    element("overtime").parentElement!.classList.toggle("some", totalMs >= 60_000);
+    const { amount, note } = describeOvertime(weekOvertime, data.texts);
+    element("overtime").textContent = amount;
+    element("overtime").parentElement!.classList.toggle("some", weekOvertime.totalMs >= 60_000);
+    element("overtime-note").textContent = note;
+    toggle("overtime-note", note !== "");
   }
 }
 
@@ -150,22 +169,22 @@ async function showNotes(): Promise<void> {
   const found = await panel.findNotes(search.value);
   if (id !== lastSearch) return;
   if (!found.ok) return showMessage(found.error);
-  const focused = archiveButtons().findIndex((button) => button === document.activeElement);
+  const focused = [...element("notes").children].findIndex((item) =>
+    item.contains(document.activeElement),
+  );
+  const onBox = document.activeElement instanceof HTMLInputElement;
   element("notes").replaceChildren(...found.data.map(createNoteItem));
   // The list may change while the keyboard is on it.
-  if (focused !== -1) focusArchiveButton(focused);
+  if (focused !== -1) focusNote(focused, onBox ? "input" : "button");
   toggle("no-notes", found.data.length === 0);
   element("no-notes").textContent =
     search.value.trim() === "" ? data.texts.noNotes : data.texts.noMatches;
 }
 
-function archiveButtons(): HTMLButtonElement[] {
-  return [...element("notes").querySelectorAll("button")];
-}
-
-function focusArchiveButton(position: number): void {
-  const buttons = archiveButtons();
-  (buttons[position] ?? buttons.at(-1) ?? note).focus();
+function focusNote(position: number, control: "input" | "button"): void {
+  const items = element("notes").children;
+  const item = items[position] ?? items[items.length - 1];
+  (item?.querySelector<HTMLElement>(control) ?? note).focus();
 }
 
 function createNoteItem({ id, content }: PanelNote): HTMLLIElement {
@@ -177,20 +196,29 @@ function createNoteItem({ id, content }: PanelNote): HTMLLIElement {
   const archive = document.createElement("button");
   archive.textContent = data.texts.archive;
   archive.setAttribute("aria-label", `${data.texts.archive}: ${content}`);
-  archive.addEventListener("click", async () => {
-    const position = [...element("notes").children].indexOf(item);
-    if (!(await run(archive, panel.archiveNote(id)))) return;
-    await showNotes();
-    focusArchiveButton(position);
-  });
-  item.append(text, archive);
+  archive.addEventListener("click", () => void leaveList(archive, panel.archiveNote(id)));
+  const done = document.createElement("input");
+  done.type = "checkbox";
+  done.setAttribute("aria-label", `${data.texts.done}: ${content}`);
+  done.addEventListener("change", () => void leaveList(done, panel.markNoteDone(id)));
+  item.append(done, text, archive);
   return item;
+
+  async function leaveList(
+    control: HTMLButtonElement | HTMLInputElement,
+    action: Promise<Result>,
+  ): Promise<void> {
+    const position = [...element("notes").children].indexOf(item);
+    const left = await run(control, action);
+    await showNotes();
+    if (left) focusNote(position, control === done ? "input" : "button");
+  }
 }
 
 function listen(): void {
   onClick("close", () => panel.close());
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") void leave();
+    if (event.key === "Escape" && !notesView?.cancelEditing()) void leave();
   });
 
   note.addEventListener("input", () => void panel.saveDraft(note.value));
@@ -253,6 +281,12 @@ function listen(): void {
     if (await run(button, panel.keepWorking())) await reload();
   });
 
+  onClick("open-notes", async () => {
+    await notesView.refresh();
+    show("notes");
+  });
+  onClick("notes-back", () => show(data.view));
+
   onClick("open-settings", () => show("settings"));
   onClick("settings-back", () => show(data.view));
   element("track-workday").addEventListener("change", (event) => {
@@ -296,7 +330,10 @@ async function leave(): Promise<void> {
 }
 
 /** Waits for an action and shows its error. Null if it failed. */
-async function run<T>(button: HTMLButtonElement, action: Promise<Result<T>>) {
+async function run<T>(
+  button: HTMLButtonElement | HTMLInputElement,
+  action: Promise<Result<T>>,
+) {
   const hadFocus = document.activeElement === button;
   button.disabled = true;
   showMessage("");

@@ -31,6 +31,10 @@ describe("changes", () => {
     await send("PATCH", "/notes/1", { body: { content: "Two" } });
     await send("POST", "/notes/1/archive");
     expect(changes()).toEqual(["notes", "notes", "notes"]);
+    for (const action of ["restore", "done", "undone"]) await send("POST", `/notes/1/${action}`);
+    expect(changes()).toEqual(["notes", "notes", "notes"]);
+    await send("PUT", "/companion/sizes", { body: { display: "1", scale: 3 } });
+    expect(changes()).toEqual(["companion"]);
 
     await send("POST", "/pomodoros", { body: { task: "Focus" } });
     await send("POST", "/pomodoros/current/cancel");

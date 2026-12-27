@@ -3,7 +3,7 @@ import { z } from "zod";
 import { action, type Action } from "./ipc.ts";
 import { PAGE_URL } from "./page-protocol.ts";
 import { placeBubble, type Rect } from "./placement.ts";
-import { floatingWindow, workAreaOf } from "./window.ts";
+import { floatingWindow, WITHOUT_SHADOW, workAreaOf } from "./window.ts";
 
 export const BUBBLE_PAGE = `${PAGE_URL}bubble.html`;
 
@@ -48,6 +48,7 @@ export function createBubbleWindow(options: {
       const { side, ...bounds } = placeBubble(anchor, SIZE, workAreaOf(companion), avoid());
       const created = new BrowserWindow({
         ...floatingWindow("bubble-preload.cjs", dev),
+        ...WITHOUT_SHADOW,
         ...bounds,
         title: "Tamarindo",
         // It never takes the keyboard, not even with a click.

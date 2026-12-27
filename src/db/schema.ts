@@ -48,4 +48,7 @@ export const migrations: readonly string[] = [
     value TEXT NOT NULL
   ) STRICT;
   `,
+  `
+  ALTER TABLE notes ADD COLUMN done_at TEXT;
+  `,
 ];

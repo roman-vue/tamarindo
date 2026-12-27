@@ -7,8 +7,8 @@ export function createNotesRoutes(notes: NotesService): Router {
   const router = Router();
 
   router.get("/notes", (req, res) => {
-    const { q } = listNotesQuery.parse(req.query);
-    sendData(res, q === undefined ? notes.list() : notes.search(q));
+    const { q = "", status } = listNotesQuery.parse(req.query);
+    sendData(res, status === undefined ? notes.search(q) : notes.withStatus(status, q));
   });
 
   router.post("/notes", (req, res) => {
@@ -20,8 +20,20 @@ export function createNotesRoutes(notes: NotesService): Router {
     sendData(res, notes.update(id, updateNoteBody.parse(req.body ?? {})));
   });
 
+  router.post("/notes/:id/done", (req, res) => {
+    sendData(res, notes.markDone(idParams.parse(req.params).id));
+  });
+
+  router.post("/notes/:id/undone", (req, res) => {
+    sendData(res, notes.markPending(idParams.parse(req.params).id));
+  });
+
   router.post("/notes/:id/archive", (req, res) => {
     sendData(res, notes.archive(idParams.parse(req.params).id));
+  });
+
+  router.post("/notes/:id/restore", (req, res) => {
+    sendData(res, notes.restore(idParams.parse(req.params).id));
   });
 
   return router;

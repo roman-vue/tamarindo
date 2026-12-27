@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { NOTE_STATUSES } from "../core/notes.ts";
 import { DEFAULT_MINUTES, MAX_MINUTES, MIN_MINUTES } from "../core/pomodoros.ts";
 import { SESSION_KINDS } from "../core/workday.ts";
 
@@ -16,7 +17,10 @@ export const idParams = z.object({
 const tags = z.array(z.string()).describe("Short labels to group notes");
 const localDate = z.string().describe("Local date, as YYYY-MM-DD");
 
-export const listNotesQuery = z.strictObject({ q: z.exactOptional(z.string()) });
+export const listNotesQuery = z.strictObject({
+  q: z.exactOptional(z.string()),
+  status: z.exactOptional(z.enum(NOTE_STATUSES)),
+});
 
 export const searchNotesInput = z.strictObject({
   query: z.string().describe("Text to find in the notes. Ignores case and accents"),
@@ -58,5 +62,7 @@ export const overtimeQuery = z.strictObject({ from: localDate, to: localDate });
 export const summaryQuery = z.strictObject({
   date: z.exactOptional(localDate.describe("Local date, as YYYY-MM-DD. Default: today")),
 });
+
+export const companionSizeBody = z.strictObject({ display: z.string(), scale: z.number() });
 
 export const noInput = z.strictObject({});

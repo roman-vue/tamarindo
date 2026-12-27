@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { placeBubble, placePanel, type Rect } from "../../src/desktop/placement.ts";
+import { placeBubble, placeCompanion, placePanel, type Rect } from "../../src/desktop/placement.ts";
 
 const PANEL = { width: 340, height: 520 };
 const BUBBLE = { width: 152, height: 96 };
@@ -35,6 +35,23 @@ describe.each(SCREENS)("on %s", (_name, area) => {
   const places = [area.x, middleX, right].flatMap((x) =>
     [area.y, middleY, bottom].map((y) => companionAt(x, y)),
   );
+
+  it.each([128, 192])("keeps Tamarindo inside at %d px, from every corner and beyond", (size) => {
+    const outside = [companionAt(area.x - 90, area.y - 90), companionAt(right + 90, bottom + 90)];
+    for (const companion of [...places, ...outside]) {
+      const placed = placeCompanion(companion, size, area);
+      expect(isInside(placed, area)).toBe(true);
+      expect(placed).toMatchObject({ width: size, height: size });
+    }
+  });
+
+  it("changes his size from the feet, and back to the same place", () => {
+    const before = companionAt(middleX, middleY);
+    const big = placeCompanion(before, 192, area);
+    expect(big).toEqual({ x: middleX - 32, y: middleY - 64, width: 192, height: 192 });
+    expect(placeCompanion(big, 128, area)).toEqual(before);
+    expect(placeCompanion(before, 128, area)).toEqual(before);
+  });
 
   it("keeps the panel inside and beside Tamarindo, from every corner", () => {
     for (const companion of places) {

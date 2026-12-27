@@ -3,7 +3,8 @@ export type Change =
   | "pomodoro_started"
   | "pomodoro_finished"
   | "pomodoro_cancelled"
-  | "workday";
+  | "workday"
+  | "companion";
 
 /**
  * Called after a change is saved, no matter which client made it. It only says

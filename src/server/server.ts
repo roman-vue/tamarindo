@@ -6,11 +6,13 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { OnChange } from "../core/changes.ts";
 import type { Clock } from "../core/clock.ts";
+import { createCompanionService } from "../core/companion.ts";
 import { createNotesService } from "../core/notes.ts";
 import { createPomodorosService } from "../core/pomodoros.ts";
 import { createStateService } from "../core/state.ts";
 import { createSummaryService } from "../core/summary.ts";
 import { createWorkdayService } from "../core/workday.ts";
+import { createCompanionRepository } from "../db/companion-repository.ts";
 import { openDatabase } from "../db/database.ts";
 import { createNotesRepository } from "../db/notes-repository.ts";
 import { createPomodorosRepository } from "../db/pomodoros-repository.ts";
@@ -56,7 +58,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     const token = loadToken(dataDir);
     const mcpToken = loadToken(dataDir, "mcp-token");
-    db = openPrivateDatabase(join(dataDir, "tamarindo.db"));
+    db = openPrivateDatabase(join(dataDir, "tamarindo.db"), clock);
     const notes = createNotesService(createNotesRepository(db), clock, onChange);
     const pomodoros = createPomodorosService(createPomodorosRepository(db), clock, onChange);
     const workday = createWorkdayService(
@@ -67,9 +69,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     );
     const state = createStateService(pomodoros, workday, clock);
     const summary = createSummaryService(notes, pomodoros, workday, timeZone, clock);
+    const companion = createCompanionService(createCompanionRepository(db), onChange);
     const services = { notes, pomodoros, workday, state, summary };
     const app = createApp({
       ...services,
+      companion,
       mcp: createMcpRoute({ ...services, timeZone, logger }),
       token,
       mcpToken,
@@ -106,7 +110,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 }
 
 // SQLite would create the file with the default permissions.
-function openPrivateDatabase(path: string): DatabaseSync {
+function openPrivateDatabase(path: string, clock?: Clock): DatabaseSync {
   closeSync(openSync(path, "a", 0o600));
-  return openDatabase(path);
+  return openDatabase(path, clock);
 }

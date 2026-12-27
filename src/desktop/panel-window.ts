@@ -6,6 +6,8 @@ import { floatingWindow, workAreaOf } from "./window.ts";
 export const PANEL_PAGE = `${PAGE_URL}panel.html`;
 
 const PANEL_WIDTH = 340;
+/** For the view with every note. */
+const WIDE_PANEL_WIDTH = 460;
 
 export type PanelWindow = ReturnType<typeof createPanelWindow>;
 
@@ -18,11 +20,13 @@ export function createPanelWindow(options: {
   const { companion, iconPath, dev } = options;
   let window: BrowserWindow | undefined;
   let height = 0;
+  let width = PANEL_WIDTH;
 
   function place(): void {
     if (!window || height === 0) return;
-    const size = { width: PANEL_WIDTH, height };
-    window.setBounds(placePanel(companion.getBounds(), size, workAreaOf(companion)));
+    window.setBounds(
+      placePanel(companion.getBounds(), { width, height }, workAreaOf(companion)),
+    );
   }
 
   function open(): void {
@@ -41,6 +45,7 @@ export function createPanelWindow(options: {
     });
     window = created;
     height = 0;
+    width = PANEL_WIDTH;
     created.on("closed", () => {
       if (window === created) window = undefined;
     });
@@ -70,6 +75,10 @@ export function createPanelWindow(options: {
       height = contentHeight;
       place();
       if (!window.isVisible()) window.show();
+    },
+    setWide(wide: boolean): void {
+      width = wide ? WIDE_PANEL_WIDTH : PANEL_WIDTH;
+      place();
     },
     notifyChange(): void {
       window?.webContents.send("panel:changed");

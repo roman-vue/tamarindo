@@ -1,25 +1,36 @@
 import { join } from "node:path";
 import { app, BrowserWindow, screen, session } from "electron";
 import { z } from "zod";
+import { SCALES, type CompanionSizes } from "../core/companion.ts";
+import { scaleOf } from "./companion-size.ts";
 import { action, type Action } from "./ipc.ts";
 import { PAGE_URL } from "./page-protocol.ts";
 import type { Rect } from "./placement.ts";
 
-/** Whole numbers only: 2 or 3. */
-const SCALE = 2;
 const SCREEN_MARGIN = 24;
 
 export interface WindowOptions {
   frameSize: number;
   iconPath: string;
+  sizes: CompanionSizes;
   dev: boolean;
 }
 
-export function createWindow({ frameSize, iconPath, dev }: WindowOptions): BrowserWindow {
-  const size = frameSize * SCALE;
-  const { workArea } = screen.getPrimaryDisplay();
+/**
+ * Compositors like picom draw a shadow around the box of a transparent window.
+ * They leave docks alone. A dock is also out of the task bar and on every workspace.
+ */
+export const WITHOUT_SHADOW = process.platform === "linux" ? ({ type: "dock" } as const) : {};
+
+export function createWindow(options: WindowOptions): BrowserWindow {
+  const { frameSize, iconPath, sizes, dev } = options;
+  const display = screen.getPrimaryDisplay();
+  const { workArea } = display;
+  const scale = scaleOf(sizes, display);
+  const size = frameSize * scale;
   const window = new BrowserWindow({
     ...floatingWindow("preload.cjs", dev),
+    ...WITHOUT_SHADOW,
     title: "Tamarindo",
     icon: iconPath,
     width: size,
@@ -29,7 +40,7 @@ export function createWindow({ frameSize, iconPath, dev }: WindowOptions): Brows
     transparent: true,
     backgroundColor: "#00000000",
   });
-  void window.loadURL(`${PAGE_URL}?scale=${SCALE}`);
+  void window.loadURL(`${PAGE_URL}?scale=${scale}`);
   return window;
 }
 
@@ -62,8 +73,9 @@ export function workAreaOf(window: BrowserWindow): Rect {
 
 export interface CompanionActionsOptions {
   window: BrowserWindow;
+  frameSize: number;
   onClick(): void;
-  onMenu(): void;
+  onMenu(): unknown;
   onDragStart(): void;
   onDragEnd(): void;
 }
@@ -73,28 +85,30 @@ export interface CompanionActionsOptions {
  * would never see a click.
  */
 export function createCompanionActions(options: CompanionActionsOptions): Record<string, Action> {
-  const { window } = options;
+  const { window, frameSize } = options;
   const nothing = z.undefined();
-  // Setting the size again keeps it from changing with fractional scaling.
-  const { width, height } = window.getBounds();
-  let grip: { x: number; y: number } | undefined;
+  let grip: { x: number; y: number; width: number; height: number } | undefined;
 
-  const gripInput = z.strictObject({
-    x: z.int().min(0).max(width),
-    y: z.int().min(0).max(height),
-  });
+  const gripPoint = z.int().min(0).max(frameSize * Math.max(...SCALES));
+  const gripInput = z.strictObject({ x: gripPoint, y: gripPoint });
 
   function followCursor(): void {
     if (!grip) return;
+    const { x, y, ...size } = grip;
     const cursor = screen.getCursorScreenPoint();
-    window.setBounds({ x: cursor.x - grip.x, y: cursor.y - grip.y, width, height });
+    window.setBounds({ x: cursor.x - x, y: cursor.y - y, ...size });
   }
 
   return {
     "companion:click": action(nothing, options.onClick),
-    "companion:menu": action(nothing, options.onMenu),
+    // The answer goes to the page, and what Electron returns here cannot be copied.
+    "companion:menu": action(nothing, () => {
+      options.onMenu();
+    }),
     "companion:drag-start": action(gripInput, (start) => {
-      grip = start;
+      // Setting the size again keeps it from changing with fractional scaling.
+      const { width, height } = window.getBounds();
+      grip = { ...start, width, height };
       options.onDragStart();
     }),
     "companion:drag-move": action(nothing, followCursor),

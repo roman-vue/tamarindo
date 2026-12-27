@@ -1,9 +1,11 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { Agent, request } from "node:http";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { BackupError } from "../../src/db/backup.ts";
+import { migrations } from "../../src/db/schema.ts";
 import { readConfig } from "../../src/server/config.ts";
 import { connectMcp } from "../helpers/mcp-client.ts";
 import { createTempFolder, startTestServer, type TestServer } from "../helpers/test-server.ts";
@@ -113,6 +115,26 @@ it("fails on a port in use, without touching the data folder", async () => {
   await expect(startTestServer({ port, dataDir })).rejects.toThrow(/EADDRINUSE/);
   expect(existsSync(join(dataDir, "tamarindo.db"))).toBe(false);
   expect(existsSync(join(dataDir, "token"))).toBe(false);
+});
+
+it("does not start on an old database that it cannot copy, and frees the port", async () => {
+  const dataDir = createTempFolder();
+  const db = new DatabaseSync(join(dataDir, "tamarindo.db"));
+  db.exec(`${migrations[0]}; PRAGMA user_version = 1`);
+  db.close();
+  // The clock is fixed, so the name of the unfinished copy is already taken.
+  const taken = "tamarindo-v1-2026-12-21T15-00-00-000Z.db.tmp";
+  writeFileSync(join(dataDir, taken), "");
+  const { port, close } = await startTestServer();
+  await close();
+  await expect(startTestServer({ dataDir, port })).rejects.toThrow(BackupError);
+
+  const old = new DatabaseSync(join(dataDir, "tamarindo.db"));
+  expect(old.prepare("PRAGMA user_version").get()).toEqual({ user_version: 1 });
+  old.close();
+  // The failed start left nothing behind, so the same port and data work now.
+  await startTestServer({ dataDir, port });
+  expect(readdirSync(dataDir)).toContain("tamarindo-v1-2026-12-21T15-00-00-000Z.db");
 });
 
 describe("configuration", () => {

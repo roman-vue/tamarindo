@@ -1,4 +1,5 @@
 import type { Mood } from "../core/mood.ts";
+import { BackupError } from "../db/backup.ts";
 import { DamagedTokenError } from "../server/token.ts";
 import type { PanelTexts } from "./panel-contract.ts";
 
@@ -19,12 +20,14 @@ export interface PanelErrors {
   invalidSchedule: string;
   invalidPomodoro: string;
   invalidNote: string;
+  noteArchived: string;
 }
 
 export interface Messages {
   openPanel: string;
   show: string;
   hide: string;
+  size: string;
   quit: string;
   preview: string;
   moods: Record<Mood, string>;
@@ -36,6 +39,7 @@ export interface Messages {
   startFailed: string;
   portInUse(port: number): string;
   damagedToken(path: string): string;
+  backupFailed(folder: string): string;
   unknownError(detail: string): string;
 }
 
@@ -43,6 +47,7 @@ const es: Messages = {
   openPanel: "Abrir panel",
   show: "Mostrar",
   hide: "Ocultar",
+  size: "Tamaño",
   quit: "Salir",
   preview: "Ver ánimo",
   moods: { calm: "Tranquilo", happy: "Feliz", tired: "Cansado", sad: "Triste" },
@@ -66,9 +71,18 @@ const es: Messages = {
     notePlaceholder: "Escribe y pulsa Enter",
     noteSaved: "Nota guardada",
     searchPlaceholder: "Buscar en tus notas",
-    noNotes: "Aún no tienes notas.",
+    noNotes: "No tienes notas pendientes.",
     noMatches: "Ninguna nota coincide.",
     archive: "Archivar",
+    allNotes: "Ver todas",
+    notesTitle: "Notas",
+    pending: "Pendientes",
+    doneNotes: "Hechas",
+    archived: "Archivadas",
+    emptyList: "No hay notas aquí.",
+    done: "Hecha",
+    edit: "Editar",
+    restore: "Restaurar",
     pomodoroTitle: "Pomodoro",
     taskPlaceholder: "Tarea",
     minutes: "min",
@@ -84,6 +98,7 @@ const es: Messages = {
     updateSince: "En actualización desde las",
     weekOvertime: "Horas extra esta semana",
     ofUpdates: "de actualización",
+    allOfUpdates: "todo de actualización",
     askUpdate: "Estás fuera de tu horario. ¿Es una actualización?",
     welcomeTitle: "¿Quieres registrar tu jornada?",
     welcomeText:
@@ -107,12 +122,15 @@ const es: Messages = {
     invalidSchedule: "Elige al menos un día. La salida va después de la entrada.",
     invalidPomodoro: "Escribe una tarea y de 1 a 180 minutos.",
     invalidNote: "La nota está vacía o es demasiado larga.",
+    noteArchived: "Esa nota está archivada. Restáurala primero.",
   },
   startFailed: "Tamarindo no pudo arrancar",
   portInUse: (port) =>
     `El puerto ${port} está ocupado por otro programa. Ciérralo y vuelve a abrir Tamarindo.`,
   damagedToken: (path) =>
     `El archivo del token está dañado. Bórralo y vuelve a abrir Tamarindo para crear otro:\n${path}`,
+  backupFailed: (folder) =>
+    `Esta versión debe actualizar tus datos, pero no pudo guardar antes una copia. No se cambió nada. Revisa el espacio y los permisos de esta carpeta, y vuelve a abrir Tamarindo:\n${folder}`,
   unknownError: (detail) => `El servidor local no arrancó.\n\nDetalle: ${detail}`,
 };
 
@@ -120,6 +138,7 @@ const en: Messages = {
   openPanel: "Open panel",
   show: "Show",
   hide: "Hide",
+  size: "Size",
   quit: "Quit",
   preview: "Preview mood",
   moods: { calm: "Calm", happy: "Happy", tired: "Tired", sad: "Sad" },
@@ -143,9 +162,18 @@ const en: Messages = {
     notePlaceholder: "Write and press Enter",
     noteSaved: "Note saved",
     searchPlaceholder: "Search your notes",
-    noNotes: "You have no notes yet.",
+    noNotes: "You have no pending notes.",
     noMatches: "No note matches.",
     archive: "Archive",
+    allNotes: "See all",
+    notesTitle: "Notes",
+    pending: "Pending",
+    doneNotes: "Done",
+    archived: "Archived",
+    emptyList: "There are no notes here.",
+    done: "Done",
+    edit: "Edit",
+    restore: "Restore",
     pomodoroTitle: "Pomodoro",
     taskPlaceholder: "Task",
     minutes: "min",
@@ -161,6 +189,7 @@ const en: Messages = {
     updateSince: "On an update since",
     weekOvertime: "Overtime this week",
     ofUpdates: "of updates",
+    allOfUpdates: "all from updates",
     askUpdate: "You are outside your schedule. Is it an update?",
     welcomeTitle: "Do you want to track your workday?",
     welcomeText:
@@ -184,12 +213,15 @@ const en: Messages = {
     invalidSchedule: "Choose at least one day. The end goes after the start.",
     invalidPomodoro: "Write a task and from 1 to 180 minutes.",
     invalidNote: "The note is empty or too long.",
+    noteArchived: "That note is archived. Restore it first.",
   },
   startFailed: "Tamarindo could not start",
   portInUse: (port) =>
     `Port ${port} is in use by another program. Close it and open Tamarindo again.`,
   damagedToken: (path) =>
     `The token file is damaged. Delete it and open Tamarindo again to create a new one:\n${path}`,
+  backupFailed: (folder) =>
+    `This version must upgrade your data, but it could not save a copy first. Nothing was changed. Check the space and the permissions of this folder, and open Tamarindo again:\n${folder}`,
   unknownError: (detail) => `The local server did not start.\n\nDetail: ${detail}`,
 };
 
@@ -200,6 +232,7 @@ export function messagesFor(locale: string): Messages {
 export function describeStartError(error: unknown, port: number, messages: Messages): string {
   if ((error as { code?: unknown } | null)?.code === "EADDRINUSE") return messages.portInUse(port);
   if (error instanceof DamagedTokenError) return messages.damagedToken(error.path);
+  if (error instanceof BackupError) return messages.backupFailed(error.folder);
   return messages.unknownError(error instanceof Error ? error.message : String(error));
 }
 

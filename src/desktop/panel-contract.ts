@@ -1,3 +1,4 @@
+import type { NoteStatus } from "../core/notes.ts";
 import type { CurrentPomodoro } from "../core/pomodoros.ts";
 import type { ScheduleDay, WorkSessionKind } from "../core/workday.ts";
 
@@ -7,6 +8,12 @@ import type { ScheduleDay, WorkSessionKind } from "../core/workday.ts";
 export interface PanelNote {
   id: number;
   content: string;
+}
+
+export interface ListedNote extends PanelNote {
+  tags: string[];
+  /** When it was created, done or archived. It depends on the list. */
+  date: string;
 }
 
 /** One question at a time goes before the normal panel. */
@@ -36,9 +43,15 @@ export type StartWorkResult = "started" | "ask";
 
 export interface PanelBridge {
   load(): Promise<Result<PanelData>>;
+  /** Only a few of the pending ones. */
   findNotes(text: string): Promise<Result<PanelNote[]>>;
   createNote(content: string): Promise<Result>;
+  listNotes(input: { status: NoteStatus; text: string }): Promise<Result<ListedNote[]>>;
+  updateNote(input: { id: number; content: string }): Promise<Result>;
+  markNoteDone(id: number): Promise<Result>;
+  markNotePending(id: number): Promise<Result>;
   archiveNote(id: number): Promise<Result>;
+  restoreNote(id: number): Promise<Result>;
   saveDraft(text: string): Promise<Result>;
   startPomodoro(input: { task: string; plannedMinutes: number }): Promise<Result>;
   finishPomodoro(): Promise<Result>;
@@ -53,6 +66,7 @@ export interface PanelBridge {
   disableWorkday(): Promise<Result>;
   /** Tells the height that the content needs. */
   fit(height: number): Promise<Result>;
+  setWide(wide: boolean): Promise<Result>;
   close(): Promise<Result>;
   onChange(listener: () => void): void;
 }
@@ -71,6 +85,15 @@ export interface PanelTexts {
   noNotes: string;
   noMatches: string;
   archive: string;
+  allNotes: string;
+  notesTitle: string;
+  pending: string;
+  doneNotes: string;
+  archived: string;
+  emptyList: string;
+  done: string;
+  edit: string;
+  restore: string;
   pomodoroTitle: string;
   taskPlaceholder: string;
   minutes: string;
@@ -86,6 +109,7 @@ export interface PanelTexts {
   updateSince: string;
   weekOvertime: string;
   ofUpdates: string;
+  allOfUpdates: string;
   askUpdate: string;
   welcomeTitle: string;
   welcomeText: string;

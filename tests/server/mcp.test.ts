@@ -101,6 +101,7 @@ describe("tools", () => {
     // Notes cannot be edited or archived through the fields of another tool.
     ["create_note", { content: "Note", id: 1 }],
     ["create_note", { content: "Note", archivedAt: "2026-12-21T15:00:00.000Z" }],
+    ["create_note", { content: "Note", doneAt: "2026-12-21T15:00:00.000Z" }],
     ["create_note", { content: "   " }],
     ["search_notes", {}],
     ["search_notes", { query: 5 }],
@@ -120,6 +121,26 @@ describe("tools", () => {
     expect(result.isError).toBe(true);
     expect((await server.send("GET", "/notes")).body.data).toEqual([]);
     expect((await server.send("GET", "/state")).body.data.pomodoro).toBeNull();
+  });
+
+  it("shows the AI which notes are done, but only the user can change that", async () => {
+    const server = await startTestServer();
+    const { call } = await connectMcp(server);
+    await call("create_note", { content: "Pending note" });
+    await call("create_note", { content: "Done note" });
+    await call("create_note", { content: "Archived note" });
+    await server.send("POST", "/notes/2/done");
+    await server.send("POST", "/notes/3/archive");
+    const before = (await server.send("GET", "/notes")).body.data;
+    expect((await call("search_notes", { query: "note" })).notes).toMatchObject([
+      { content: "Done note", doneAt: "2026-12-21T15:00:00.000Z" },
+      { content: "Pending note", doneAt: null },
+    ]);
+
+    for (const name of ["update_note", "archive_note", "restore_note", "mark_note_done"]) {
+      await expect(call(name, { id: 1, content: "Changed" })).rejects.toThrow("not found");
+    }
+    expect((await server.send("GET", "/notes")).body.data).toEqual(before);
   });
 
   it("explain a broken rule, with the message of the service", async () => {

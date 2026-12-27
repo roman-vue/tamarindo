@@ -1,10 +1,11 @@
 import { z } from "zod";
+import { NOTE_STATUSES, type Note } from "../core/notes.ts";
 import { SESSION_KINDS } from "../core/workday.ts";
 import { scheduleBody } from "../server/validation.ts";
 import { ApiError, type ApiClient } from "./api-client.ts";
 import { action, type Action } from "./ipc.ts";
 import type { Messages, PanelErrors } from "./messages.ts";
-import type { PanelData, PanelNote, StartWorkResult } from "./panel-contract.ts";
+import type { ListedNote, PanelData, PanelNote, StartWorkResult } from "./panel-contract.ts";
 import { loadPanelData } from "./panel-data.ts";
 
 const MAX_SHOWN_NOTES = 5;
@@ -19,6 +20,7 @@ export interface PanelActionsOptions {
   /** The session that was already open when the app started. */
   unansweredSessionId: number | null;
   fit(height: number): void;
+  setWide(wide: boolean): void;
   close(): void;
   now?: () => Date;
 }
@@ -27,6 +29,8 @@ export interface PanelActionsOptions {
 export function createPanelActions(options: PanelActionsOptions): Record<string, Action> {
   const { api, locale, messages, timeZone, now = () => new Date() } = options;
   const nothing = z.undefined();
+  const noteId = z.int().positive();
+  const noteText = z.string().max(MAX_NOTE_LENGTH);
   const { schedule } = scheduleBody.shape;
   // Outlives the panel window, but never reaches the disk.
   let draft = "";
@@ -38,20 +42,39 @@ export function createPanelActions(options: PanelActionsOptions): Record<string,
       return { ...data, locale, texts: messages.panel, draft };
     }),
 
-    "panel:find-notes": action(z.string().max(MAX_NOTE_LENGTH), async (text) => {
-      const notes = await api.findNotes(text);
+    "panel:find-notes": action(noteText, async (text) => {
+      const notes = await api.findNotes("pending", text);
       return notes
         .slice(0, MAX_SHOWN_NOTES)
         .map(({ id, content }): PanelNote => ({ id, content }));
     }),
-    "panel:create-note": action(z.string().max(MAX_NOTE_LENGTH), async (content) => {
+    "panel:create-note": action(noteText, async (content) => {
       await api.createNote(content);
       draft = "";
     }),
-    "panel:archive-note": action(z.int().positive(), async (id) => {
+    "panel:list-notes": action(
+      z.strictObject({ status: z.enum(NOTE_STATUSES), text: noteText }),
+      async ({ status, text }) => (await api.findNotes(status, text)).map(toListedNote),
+    ),
+    "panel:update-note": action(
+      z.strictObject({ id: noteId, content: noteText }),
+      async ({ id, content }) => {
+        await api.updateNote(id, content);
+      },
+    ),
+    "panel:mark-note-done": action(noteId, async (id) => {
+      await api.markNoteDone(id);
+    }),
+    "panel:mark-note-pending": action(noteId, async (id) => {
+      await api.markNotePending(id);
+    }),
+    "panel:archive-note": action(noteId, async (id) => {
       await api.archiveNote(id);
     }),
-    "panel:save-draft": action(z.string().max(MAX_NOTE_LENGTH), (text) => {
+    "panel:restore-note": action(noteId, async (id) => {
+      await api.restoreNote(id);
+    }),
+    "panel:save-draft": action(noteText, (text) => {
       draft = text;
     }),
 
@@ -102,12 +125,18 @@ export function createPanelActions(options: PanelActionsOptions): Record<string,
     }),
 
     "panel:fit": action(z.int().min(1).max(10_000), options.fit),
+    "panel:set-wide": action(z.boolean(), options.setWide),
     "panel:close": action(nothing, options.close),
   };
 }
 
+function toListedNote({ id, content, tags, createdAt, doneAt, archivedAt }: Note): ListedNote {
+  return { id, content, tags, date: archivedAt ?? doneAt ?? createdAt };
+}
+
 const INVALID: Record<string, keyof PanelErrors> = {
   "panel:create-note": "invalidNote",
+  "panel:update-note": "invalidNote",
   "panel:start-pomodoro": "invalidPomodoro",
   "panel:finish-work-at": "invalidEnd",
   "panel:enable-workday": "invalidSchedule",
@@ -116,6 +145,9 @@ const INVALID: Record<string, keyof PanelErrors> = {
 
 const CONFLICTS: Record<string, keyof PanelErrors> = {
   "panel:start-pomodoro": "pomodoroActive",
+  "panel:update-note": "noteArchived",
+  "panel:mark-note-done": "noteArchived",
+  "panel:mark-note-pending": "noteArchived",
   "panel:start-work": "workActive",
   "panel:disable-workday": "finishWorkFirst",
 };

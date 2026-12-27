@@ -50,11 +50,13 @@ describe("sprite player", () => {
     const { player, drawn } = setup();
     player.play(name);
     for (const duration of durationsMs) {
+      expect(player.isPlaying()).toBe(true);
       expect(vi.getTimerCount()).toBe(1);
       vi.advanceTimersByTime(duration);
     }
     const order = [...Array(frames).keys(), restFrame];
     expect(drawn).toEqual(order.map((frame) => `${frame * 64},${row * 64}`));
+    expect(player.isPlaying()).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
     vi.advanceTimersByTime(60_000);
     expect(drawn).toHaveLength(frames + 1);

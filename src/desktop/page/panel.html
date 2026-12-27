@@ -54,9 +54,36 @@
         </form>
       </main>
 
+      <main id="view-notes" hidden>
+        <div class="row title">
+          <h2 data-text="notesTitle"></h2>
+          <button id="notes-back" class="small" data-text="back"></button>
+        </div>
+        <div id="note-tabs" class="row" role="group" data-label="notesTitle">
+          <button data-status="pending" data-text="pending"></button>
+          <button data-status="done" data-text="doneNotes"></button>
+          <button data-status="archived" data-text="archived"></button>
+        </div>
+        <input
+          id="search-all"
+          type="search"
+          maxlength="200"
+          autocomplete="off"
+          data-placeholder="searchPlaceholder"
+          data-label="searchPlaceholder"
+        />
+        <div id="all-notes-box">
+          <ul id="all-notes"></ul>
+          <p id="no-listed-notes" class="quiet" hidden></p>
+        </div>
+      </main>
+
       <main id="view-main" hidden>
         <section>
-          <h2 data-text="noteTitle"></h2>
+          <div class="row title">
+            <h2 data-text="noteTitle"></h2>
+            <button id="open-notes" class="small" data-text="allNotes"></button>
+          </div>
           <form id="note-form">
             <input
               id="note"
@@ -113,6 +140,7 @@
             <span data-text="weekOvertime"></span>
             <strong id="overtime"></strong>
           </p>
+          <p id="overtime-note" class="quiet" hidden></p>
           <p id="work-since" class="quiet" hidden></p>
           <button id="start-work" class="primary" data-text="startWork"></button>
           <button id="finish-work" class="primary" data-text="finishWork" hidden></button>

@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { BackupError } from "../../src/db/backup.ts";
 import { describeStartError, messagesFor } from "../../src/desktop/messages.ts";
 import { loadToken } from "../../src/server/token.ts";
 import { createTempFolder } from "../helpers/test-server.ts";
@@ -48,6 +49,13 @@ describe("messages", () => {
     const text = describeStartError(error, 4780, messagesFor("en"));
     expect(text).toContain(join(folder, "token"));
     expect(text).not.toContain("broken-secret");
+  });
+
+  it.each(["es", "en"])("explains in %s that a failed copy changed nothing", (locale) => {
+    const error = new BackupError("/data/tamarindo", new Error("disk full"));
+    const text = describeStartError(error, 4780, messagesFor(locale));
+    expect(text).toMatch(/No se cambió nada|Nothing was changed/);
+    expect(text).toContain("/data/tamarindo");
   });
 
   it("shows the detail of any other error", () => {

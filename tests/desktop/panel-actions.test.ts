@@ -17,6 +17,7 @@ async function setup({ unansweredSessionId = null as number | null } = {}) {
   let now = new Date("2026-12-21T15:00:00.000Z");
   const server = await startTestServer({ clock: () => now });
   const fit = vi.fn();
+  const setWide = vi.fn();
   const close = vi.fn();
   const handlers = new Map<string, (event: IpcEvent, input?: unknown) => Promise<any>>();
   const connect = (sessionId: number | null) =>
@@ -30,6 +31,7 @@ async function setup({ unansweredSessionId = null as number | null } = {}) {
         timeZone: TIME_ZONE,
         unansweredSessionId: sessionId,
         fit,
+        setWide,
         close,
         now: () => now,
       }),
@@ -79,6 +81,46 @@ describe("notes", () => {
     const [{ id }] = (await call("find-notes", "")).data;
     expect(await call("archive-note", id)).toEqual(DONE);
     expect((await call("find-notes", "")).data).toEqual([]);
+  });
+
+  it("leaves the short list when it is done", async () => {
+    const { call } = await setup();
+    await call("create-note", "Call");
+    expect(await call("mark-note-done", 1)).toEqual(DONE);
+    expect((await call("find-notes", "")).data).toEqual([]);
+    expect(await call("mark-note-pending", 1)).toEqual(DONE);
+    expect((await call("find-notes", "")).data).toEqual([{ id: 1, content: "Call" }]);
+  });
+
+  it("lists every note by status, with the date of that status", async () => {
+    const { call, setLocalTime } = await setup();
+    const list = async (status: string, text = "") =>
+      (await call("list-notes", { status, text })).data;
+    for (let i = 1; i <= 7; i++) await call("create-note", `Note ${i}`);
+    expect(await list("pending")).toHaveLength(7);
+
+    setLocalTime("11:00");
+    await call("mark-note-done", 1);
+    setLocalTime("12:00");
+    await call("archive-note", 1);
+    await call("mark-note-done", 2);
+    const at = (date: string, id: number) => [{ id, content: `Note ${id}`, tags: [], date }];
+    expect(await list("done", "NOTE")).toEqual(at("2026-12-21T17:00:00.000Z", 2));
+    expect(await list("archived")).toEqual(at("2026-12-21T17:00:00.000Z", 1));
+    expect(await call("restore-note", 1)).toEqual(DONE);
+    expect(await list("done")).toHaveLength(2);
+    expect((await list("done")).at(-1).date).toBe("2026-12-21T16:00:00.000Z");
+  });
+
+  it("edits the text and explains what cannot be edited", async () => {
+    const { call } = await setup();
+    await call("create-note", "Draft");
+    expect(await call("update-note", { id: 1, content: "Final" })).toEqual(DONE);
+    expect((await call("find-notes", "")).data).toEqual([{ id: 1, content: "Final" }]);
+    expect(await call("update-note", { id: 1, content: " " })).toEqual(failed("invalidNote"));
+    await call("archive-note", 1);
+    expect(await call("update-note", { id: 1, content: "Late" })).toEqual(failed("noteArchived"));
+    expect(await call("mark-note-done", 1)).toEqual(failed("noteArchived"));
   });
 
   it("keeps the draft until the note is saved", async () => {
@@ -266,7 +308,7 @@ describe("privacy", () => {
   it("leaves the search and the token out of the errors", async () => {
     const server = await startTestServer();
     const api = createApiClient(server.port, "wrong-token");
-    const error = await api.findNotes("my-private-text").catch((reason: unknown) => reason);
+    const error = await api.findNotes("pending", "my-private-text").catch((reason: unknown) => reason);
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).message).toBe("GET /notes answered 401 UNAUTHORIZED");
   });

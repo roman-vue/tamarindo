@@ -64,7 +64,7 @@ it.each(["index.html", "panel.html", "bubble.html"])("serves every file of %s", 
 });
 
 it("never writes HTML from a script", () => {
-  for (const script of ["page.ts", "panel.ts", "bubble.ts", "schedule-form.ts"]) {
+  for (const script of ["page.ts", "panel.ts", "bubble.ts", "schedule-form.ts", "notes-view.ts"]) {
     const source = readFileSync(join("src/desktop/page", script), "utf8");
     expect(source).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
   }

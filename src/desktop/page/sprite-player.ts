@@ -38,6 +38,7 @@ export function createSpritePlayer({ sheet, draw, prefersReducedMotion }: Sprite
   }
 
   return {
+    isPlaying: () => timer !== undefined,
     /** Plays the row once and stays on its rest frame. Cancels the current animation. */
     play(name: string): void {
       const state = sheet.states[name];

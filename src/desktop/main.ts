@@ -9,9 +9,11 @@ import {
   Notification,
   powerMonitor,
   protocol,
+  screen,
   type BrowserWindow,
   type Tray,
 } from "electron";
+import { SCALES, type Scale } from "../core/companion.ts";
 import type { Mood } from "../core/mood.ts";
 import type { CurrentState } from "../core/state.ts";
 import { readConfig, type Config } from "../server/config.ts";
@@ -21,6 +23,7 @@ import { startServer, type RunningServer } from "../server/server.ts";
 import { loadToken } from "../server/token.ts";
 import { createApiClient } from "./api-client.ts";
 import { BUBBLE_PAGE, createBubbleWindow } from "./bubble-window.ts";
+import { createCompanionSize } from "./companion-size.ts";
 import { handleActions } from "./ipc.ts";
 import { describeStartError, messagesFor } from "./messages.ts";
 import { createPageHandler, PAGE_SCHEME, PAGE_URL } from "./page-protocol.ts";
@@ -91,6 +94,8 @@ async function start(config: Config): Promise<void> {
     logger,
     // Only a signal: the data always comes from the API.
     onChange: (change) => {
+      // Only this window has a size, and it changes it by itself.
+      if (change === "companion") return;
       void poller?.refresh(change);
       panel?.notifyChange();
     },
@@ -107,8 +112,19 @@ async function start(config: Config): Promise<void> {
   const { frameSize } = JSON.parse(
     readFileSync(join(appRoot, "src/desktop/assets/tamarindo.json"), "utf8"),
   ) as { frameSize: number };
-  const companion = createWindow({ frameSize, iconPath, dev });
+  const sizes = await api.companionSizes();
+  if (quitting) return;
+  const companion = createWindow({ frameSize, iconPath, sizes, dev });
   window = companion;
+  const companionSize = createCompanionSize({
+    window: companion,
+    frameSize,
+    sizes,
+    save: api.saveCompanionSize,
+  });
+  // Before the panel listens: it goes next to him.
+  screen.on("display-metrics-changed", companionSize.settle);
+  screen.on("display-removed", companionSize.settle);
   const panelWindow = createPanelWindow({ companion, iconPath, dev });
   panel = panelWindow;
   const bubble = createBubbleWindow({ companion, dev, avoid: panelWindow.bounds });
@@ -201,22 +217,47 @@ async function start(config: Config): Promise<void> {
       if (!known) logger.error("action_failed", { channel, ...describeError(error) });
       return messages.errors[known ?? "failed"];
     };
-    const menu = Menu.buildFromTemplate([
-      { label: messages.openPanel, click: openPanel },
-      { label: messages.hide, click: () => companion.hide() },
-      { type: "separator" },
-      { label: messages.quit, click: () => app.quit() },
-    ]);
+    // A new menu each time: the size depends on the monitor.
+    const createMenu = () =>
+      Menu.buildFromTemplate([
+        { label: messages.openPanel, click: openPanel },
+        {
+          label: messages.size,
+          submenu: SCALES.map((scale) => ({
+            label: `x${scale}`,
+            type: "radio" as const,
+            checked: scale === companionSize.current(),
+            click: () => void changeSize(scale),
+          })),
+        },
+        { label: messages.hide, click: () => companion.hide() },
+        { type: "separator" },
+        { label: messages.quit, click: () => app.quit() },
+      ]);
+
+    async function changeSize(scale: Scale): Promise<void> {
+      try {
+        await companionSize.choose(scale);
+        bubble.close();
+        panelWindow.place();
+      } catch (error) {
+        logger.error("size_failed", describeError(error));
+      }
+    }
 
     handleActions({
       ipc: ipcMain,
       page: { url: PAGE_URL, contentsId: () => companion.webContents.id },
       actions: createCompanionActions({
         window: companion,
+        frameSize,
         onClick: panelWindow.toggle,
-        onMenu: () => menu.popup({ window: companion }),
+        onMenu: () => createMenu().popup({ window: companion }),
         onDragStart: bubble.close,
-        onDragEnd: panelWindow.place,
+        onDragEnd: () => {
+          companionSize.settle();
+          panelWindow.place();
+        },
       }),
       describe,
     });
@@ -230,6 +271,7 @@ async function start(config: Config): Promise<void> {
         timeZone,
         unansweredSessionId,
         fit: panelWindow.fit,
+        setWide: panelWindow.setWide,
         close: panelWindow.close,
       }),
       describe,

@@ -7,6 +7,11 @@ contextBridge.exposeInMainWorld("panel", {
   findNotes: (text: unknown) => ipcRenderer.invoke("panel:find-notes", text),
   createNote: (content: unknown) => ipcRenderer.invoke("panel:create-note", content),
   archiveNote: (id: unknown) => ipcRenderer.invoke("panel:archive-note", id),
+  listNotes: (input: unknown) => ipcRenderer.invoke("panel:list-notes", input),
+  updateNote: (input: unknown) => ipcRenderer.invoke("panel:update-note", input),
+  markNoteDone: (id: unknown) => ipcRenderer.invoke("panel:mark-note-done", id),
+  markNotePending: (id: unknown) => ipcRenderer.invoke("panel:mark-note-pending", id),
+  restoreNote: (id: unknown) => ipcRenderer.invoke("panel:restore-note", id),
   saveDraft: (text: unknown) => ipcRenderer.invoke("panel:save-draft", text),
   startPomodoro: (input: unknown) => ipcRenderer.invoke("panel:start-pomodoro", input),
   finishPomodoro: () => ipcRenderer.invoke("panel:finish-pomodoro"),
@@ -20,6 +25,7 @@ contextBridge.exposeInMainWorld("panel", {
   saveSchedule: (schedule: unknown) => ipcRenderer.invoke("panel:save-schedule", schedule),
   disableWorkday: () => ipcRenderer.invoke("panel:disable-workday"),
   fit: (height: unknown) => ipcRenderer.invoke("panel:fit", height),
+  setWide: (wide: unknown) => ipcRenderer.invoke("panel:set-wide", wide),
   close: () => ipcRenderer.invoke("panel:close"),
   onChange(listener: () => void): void {
     ipcRenderer.on("panel:changed", () => listener());

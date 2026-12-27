@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCountdown } from "../../src/desktop/page/countdown.ts";
 import { createPressTracker, DRAG_THRESHOLD_PX } from "../../src/desktop/page/drag.ts";
-import { formatCountdown, formatDuration, toLocalInput } from "../../src/desktop/page/format.ts";
+import {
+  describeOvertime,
+  formatCountdown,
+  formatDuration,
+  toLocalInput,
+} from "../../src/desktop/page/format.ts";
 
 describe("click or drag", () => {
   function setup() {
@@ -127,6 +132,20 @@ describe("formats", () => {
     [5_400_000, "1 h 30 min"],
   ])("shows %d ms as %s", (ms, text) => {
     expect(formatDuration(ms)).toBe(text);
+  });
+
+  it.each([
+    ["only updates", 11, 11, "11 min", "all"],
+    // 40 seconds of normal work do not change what is on screen.
+    ["almost only updates", 11.7, 11, "11 min", "all"],
+    ["both kinds", 180, 120, "3 h (2 h some)", ""],
+    ["only normal work", 60, 0, "1 h", ""],
+    ["less than a minute of updates", 60.5, 0.5, "1 h", ""],
+    ["no overtime", 0, 0, "0 min", ""],
+  ])("describes the overtime with %s", (_name, total, updates, amount, note) => {
+    const time = { totalMs: total * 60_000, updateMs: updates * 60_000 };
+    const texts = { ofUpdates: "some", allOfUpdates: "all" };
+    expect(describeOvertime(time, texts)).toEqual({ amount, note });
   });
 
   it("writes local times that can be read back", () => {

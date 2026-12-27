@@ -13,6 +13,13 @@ const MARGIN = 8;
 
 export type BubbleSide = "above" | "below";
 
+/** Keeps his feet where they are, but never out of the area. */
+export function placeCompanion(current: Rect, size: number, area: Rect): Rect {
+  const x = current.x + Math.round((current.width - size) / 2);
+  const y = current.y + current.height - size;
+  return keepInside({ x, y, width: size, height: size }, area, 0);
+}
+
 /**
  * Next to Tamarindo, on the side with more room, and always inside the area.
  * The area is the part of its screen that the desktop bars leave free.

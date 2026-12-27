@@ -70,7 +70,9 @@ describe("upgrading a version 1 database", () => {
     expect(upgraded.prepare("PRAGMA user_version").get()).toEqual({
       user_version: migrations.length,
     });
-    expect(read(upgraded)).toEqual(before);
+    // Everything is the same, plus the empty column of version 3.
+    const notes = before.notes.map((note) => ({ ...note, done_at: null }));
+    expect(read(upgraded)).toEqual({ ...before, notes });
 
     // The services must work on the upgraded file, not only the tables.
     expect(createNotesService(createNotesRepository(upgraded)).list()).toHaveLength(1);

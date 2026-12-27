@@ -1,4 +1,5 @@
-import type { Note } from "../core/notes.ts";
+import type { CompanionSizes, Scale } from "../core/companion.ts";
+import type { Note, NoteStatus } from "../core/notes.ts";
 import type { OvertimeReport } from "../core/overtime.ts";
 import type { CurrentState } from "../core/state.ts";
 import type { OvertimeRange, ScheduleDay, WorkSessionKind } from "../core/workday.ts";
@@ -50,10 +51,19 @@ export function createApiClient(port: number, token: string) {
     overtime: ({ from, to }: OvertimeRange) =>
       request<OvertimeReport>("GET", `/overtime?${new URLSearchParams({ from, to })}`),
 
-    findNotes: (text: string) =>
-      request<Note[]>("GET", `/notes?${new URLSearchParams({ q: text })}`),
+    companionSizes: () => request<CompanionSizes>("GET", "/companion/sizes"),
+    saveCompanionSize: (display: string, scale: Scale) =>
+      request<CompanionSizes>("PUT", "/companion/sizes", { display, scale }),
+
+    findNotes: (status: NoteStatus, text: string) =>
+      request<Note[]>("GET", `/notes?${new URLSearchParams({ status, q: text })}`),
     createNote: (content: string) => request<Note>("POST", "/notes", { content }),
     archiveNote: (id: number) => request<Note>("POST", `/notes/${id}/archive`),
+    restoreNote: (id: number) => request<Note>("POST", `/notes/${id}/restore`),
+    markNoteDone: (id: number) => request<Note>("POST", `/notes/${id}/done`),
+    markNotePending: (id: number) => request<Note>("POST", `/notes/${id}/undone`),
+    updateNote: (id: number, content: string) =>
+      request<Note>("PATCH", `/notes/${id}`, { content }),
 
     startPomodoro: (input: { task: string; plannedMinutes: number }) =>
       request<unknown>("POST", "/pomodoros", input),
