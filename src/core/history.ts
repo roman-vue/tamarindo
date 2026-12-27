@@ -1,6 +1,7 @@
 import type { Clock } from "./clock.ts";
 import { ValidationError } from "./errors.ts";
 import type { Pomodoro, PomodorosService } from "./pomodoros.ts";
+import type { Task, TasksService } from "./tasks.ts";
 import {
   addDays,
   isLocalDate,
@@ -14,7 +15,8 @@ import type { DateRange, WorkdayService, WorkSessionKind } from "./workday.ts";
 // All dates with a time are UTC ISO 8601 strings.
 export interface HistoryPomodoro {
   id: number;
-  task: string;
+  /** Like in Pomodoro. */
+  routine: string | null;
   startedAt: string;
   endedAt: string;
   /** The real time, up to the planned one: a forgotten pomodoro is not hours of focus. */
@@ -50,6 +52,8 @@ export interface HistoryDay {
   /** Oldest first, on the day they ended. */
   pomodoros: HistoryPomodoro[];
   sessions: HistorySession[];
+  /** Oldest first, on the day they were done. */
+  tasks: Task[];
   totals: HistoryTotals;
 }
 
@@ -73,6 +77,7 @@ export type HistoryService = ReturnType<typeof createHistoryService>;
 export function createHistoryService(
   pomodoros: PomodorosService,
   workday: WorkdayService,
+  tasks: TasksService,
   timeZone: string,
   clock: Clock = () => new Date(),
 ) {
@@ -85,7 +90,13 @@ export function createHistoryService(
     const days = new Map<string, HistoryDay>();
     const totals = emptyTotals();
     const dayOf = (date: string): HistoryDay => {
-      const day = days.get(date) ?? { date, pomodoros: [], sessions: [], totals: emptyTotals() };
+      const day = days.get(date) ?? {
+        date,
+        pomodoros: [],
+        sessions: [],
+        tasks: [],
+        totals: emptyTotals(),
+      };
       days.set(date, day);
       return day;
     };
@@ -119,6 +130,9 @@ export function createHistoryService(
         sum.focusMs += shown.focusMs;
       }
     }
+    for (const task of tasks.doneBetween(start, end)) {
+      dayOf(localDateOf(Date.parse(task.doneAt!), timeZone)).tasks.push(task);
+    }
 
     return {
       from,
@@ -140,8 +154,16 @@ export function createHistoryService(
       const from = startOfWeek(date);
       const to = addDays(from, 6);
       const { start, end } = utcRange(from, to, timeZone);
-      const before = [pomodoros.lastFinishedBefore(start), workday.lastWorkBefore(start)];
-      const after = [pomodoros.firstFinishedFrom(end), workday.firstWorkFrom(end)];
+      const before = [
+        pomodoros.lastFinishedBefore(start),
+        workday.lastWorkBefore(start),
+        tasks.lastDoneBefore(start),
+      ];
+      const after = [
+        pomodoros.firstFinishedFrom(end),
+        workday.firstWorkFrom(end),
+        tasks.firstDoneFrom(end),
+      ];
       const weeksOf = (dates: (string | null)[]) =>
         dates.flatMap((found) => (found === null ? [] : [weekOf(Date.parse(found))])).sort();
       const current = weekOf(clock().getTime());
@@ -159,9 +181,10 @@ function emptyTotals(): HistoryTotals {
   return { pomodoros: 0, focusMs: 0, workedMs: 0, normalOvertimeMs: 0, updateOvertimeMs: 0 };
 }
 
-function toHistoryPomodoro({ id, task, startedAt, ...rest }: Pomodoro): HistoryPomodoro {
+function toHistoryPomodoro({ id, routine, startedAt, ...rest }: Pomodoro): HistoryPomodoro {
   // Finished ones always have an end: the database checks it.
   const endedAt = rest.endedAt!;
   const realMs = Math.max(0, Date.parse(endedAt) - Date.parse(startedAt));
-  return { id, task, startedAt, endedAt, focusMs: Math.min(realMs, rest.plannedMinutes * 60_000) };
+  const focusMs = Math.min(realMs, rest.plannedMinutes * 60_000);
+  return { id, routine, startedAt, endedAt, focusMs };
 }

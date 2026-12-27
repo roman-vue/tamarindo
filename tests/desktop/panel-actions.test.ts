@@ -78,6 +78,9 @@ async function setup({ unansweredSessionId = null as number | null } = {}) {
     /** What the app does when it starts again with an open session. */
     restart: connect,
     load: async () => (await call("load")).data,
+    /** The notes of the full view. */
+    findNotes: async (status: string, text = "") =>
+      (await call("list-notes", { status, text })).data,
     setLocalTime: (time: string) => {
       now = new Date(`2026-12-21T${time}-05:00`);
     },
@@ -91,30 +94,22 @@ const failed = (error: keyof typeof messages.errors) => ({
 const DONE = { ok: true, data: null };
 
 describe("notes", () => {
-  it("shows only the last 5, and searches in all of them", async () => {
-    const { call } = await setup();
+  it("searches in all of them, and archives one", async () => {
+    const { call, findNotes } = await setup();
     for (let i = 1; i <= 7; i++) await call("create-note", `Note ${i}`);
-    const contents = async (text: string) =>
-      (await call("find-notes", text)).data.map(({ content }: { content: string }) => content);
-    expect(await contents("")).toEqual(["Note 7", "Note 6", "Note 5", "Note 4", "Note 3"]);
-    expect(await contents("NOTE 1")).toEqual(["Note 1"]);
+    expect(await findNotes("pending")).toHaveLength(7);
+    expect(await findNotes("pending", "NOTE 1")).toMatchObject([{ id: 1, content: "Note 1" }]);
+    expect(await call("archive-note", 1)).toEqual(DONE);
+    expect(await findNotes("pending", "NOTE 1")).toEqual([]);
   });
 
-  it("archives a note", async () => {
-    const { call } = await setup();
-    await call("create-note", "Old");
-    const [{ id }] = (await call("find-notes", "")).data;
-    expect(await call("archive-note", id)).toEqual(DONE);
-    expect((await call("find-notes", "")).data).toEqual([]);
-  });
-
-  it("leaves the short list when it is done", async () => {
-    const { call } = await setup();
+  it("goes back to pending", async () => {
+    const { call, findNotes } = await setup();
     await call("create-note", "Call");
     expect(await call("mark-note-done", 1)).toEqual(DONE);
-    expect((await call("find-notes", "")).data).toEqual([]);
+    expect(await findNotes("pending")).toEqual([]);
     expect(await call("mark-note-pending", 1)).toEqual(DONE);
-    expect((await call("find-notes", "")).data).toEqual([{ id: 1, content: "Call" }]);
+    expect(await findNotes("pending")).toMatchObject([{ id: 1, content: "Call" }]);
   });
 
   it("lists every note by status, with the date of that status", async () => {
@@ -138,10 +133,10 @@ describe("notes", () => {
   });
 
   it("edits the text and explains what cannot be edited", async () => {
-    const { call } = await setup();
+    const { call, findNotes } = await setup();
     await call("create-note", "Draft");
     expect(await call("update-note", { id: 1, content: "Final" })).toEqual(DONE);
-    expect((await call("find-notes", "")).data).toEqual([{ id: 1, content: "Final" }]);
+    expect(await findNotes("pending")).toMatchObject([{ id: 1, content: "Final" }]);
     expect(await call("update-note", { id: 1, content: " " })).toEqual(failed("invalidNote"));
     await call("archive-note", 1);
     expect(await call("update-note", { id: 1, content: "Late" })).toEqual(failed("noteArchived"));
@@ -180,19 +175,94 @@ describe("notes", () => {
   });
 
   it("keeps HTML as plain text", async () => {
-    const { call } = await setup();
+    const { call, findNotes } = await setup();
     const html = "<img src=x onerror=alert(1)>";
     await call("create-note", html);
-    expect((await call("find-notes", "<img")).data).toEqual([{ id: 1, content: html }]);
+    expect(await findNotes("pending", "<img")).toMatchObject([{ id: 1, content: html }]);
+    await call("add-task", html);
+    expect((await call("load-tasks", [])).data.tasks).toMatchObject([{ content: html }]);
+  });
+});
+
+describe("tasks", () => {
+  async function setupTasks(count: number) {
+    const context = await setup();
+    for (let i = 1; i <= count; i++) await context.call("add-task", `Task ${i}`);
+    /** What the panel shows. A done one has an "x". */
+    const show = async (touched: number[] = []) => {
+      const { tasks, pending } = (await context.call("load-tasks", touched)).data;
+      const lines = tasks.map(
+        ({ content, doneAt }: { content: string; doneAt: string | null }) =>
+          `${content}${doneAt ? " x" : ""}`,
+      );
+      return { lines, pending };
+    };
+    return { ...context, show };
+  }
+
+  it("shows only the last 5, and how many wait", async () => {
+    const { show, call } = await setupTasks(7);
+    expect(await show()).toEqual({
+      lines: ["Task 7", "Task 6", "Task 5", "Task 4", "Task 3"],
+      pending: 7,
+    });
+    expect((await call("list-tasks", "pending")).data).toHaveLength(7);
+  });
+
+  it("keeps a task that was just done in its place, until the panel closes", async () => {
+    const { show, call } = await setupTasks(6);
+    expect(await call("mark-task-done", 5)).toEqual(DONE);
+    // The next one takes its place, but nothing else moves.
+    expect(await show([5])).toEqual({
+      lines: ["Task 6", "Task 5 x", "Task 4", "Task 3", "Task 2", "Task 1"],
+      pending: 5,
+    });
+    // A panel that opens again has touched nothing.
+    expect((await show()).lines).toEqual(["Task 6", "Task 4", "Task 3", "Task 2", "Task 1"]);
+
+    expect(await call("mark-task-pending", 5)).toEqual(DONE);
+    expect((await show([5])).lines).toEqual([
+      "Task 6",
+      "Task 5",
+      "Task 4",
+      "Task 3",
+      "Task 2",
+    ]);
+  });
+
+  it("does not hide a task that was brought back, even an old one", async () => {
+    const { show } = await setupTasks(7);
+    expect((await show([1])).lines).toEqual([
+      "Task 7",
+      "Task 6",
+      "Task 5",
+      "Task 4",
+      "Task 3",
+      "Task 1",
+    ]);
+  });
+
+  it("adds, edits and deletes, and explains what is wrong", async () => {
+    const { show, call } = await setupTasks(1);
+    expect(await call("add-task", " ")).toEqual(failed("invalidTask"));
+    expect(await call("edit-task", { id: 1, content: " " })).toEqual(failed("invalidTask"));
+    expect(await call("edit-task", { id: 1, content: "Changed" })).toEqual(DONE);
+    expect((await show()).lines).toEqual(["Changed"]);
+    expect(await call("delete-task", 1)).toEqual(DONE);
+    expect((await show()).lines).toEqual([]);
+    for (const name of ["delete-task", "mark-task-done", "mark-task-pending"]) {
+      expect(await call(name, 1)).toEqual(failed("taskMissing"));
+    }
+    expect(await call("edit-task", { id: 1, content: "Late" })).toEqual(failed("taskMissing"));
   });
 });
 
 describe("pomodoro", () => {
   it("starts, finishes and cancels", async () => {
     const { call, load } = await setup();
-    const input = { task: "Focus", plannedMinutes: 10 };
+    const input = { plannedMinutes: 10 };
     expect(await call("start-pomodoro", input)).toEqual(DONE);
-    expect((await load()).pomodoro).toMatchObject({ task: "Focus", remainingSeconds: 600 });
+    expect((await load()).pomodoro).toMatchObject({ routine: "free", remainingSeconds: 600 });
     expect(await call("start-pomodoro", input)).toEqual(failed("pomodoroActive"));
     expect(await call("finish-pomodoro")).toEqual(DONE);
     expect(await call("finish-pomodoro")).toEqual(failed("notActive"));
@@ -202,11 +272,12 @@ describe("pomodoro", () => {
   });
 
   it.each([
-    { task: "", plannedMinutes: 25 },
-    { task: "Focus", plannedMinutes: 0 },
-    { task: "Focus", plannedMinutes: 181 },
-    { task: "Focus" },
-    { task: "Focus", plannedMinutes: 25, extra: true },
+    { plannedMinutes: 0 },
+    { plannedMinutes: 181 },
+    {},
+    { plannedMinutes: 25, extra: true },
+    // The panel adds tasks on their own.
+    { plannedMinutes: 25, task: "Focus" },
   ])("explains the invalid input %j", async (input) => {
     const { call } = await setup();
     expect(await call("start-pomodoro", input)).toEqual(failed("invalidPomodoro"));
@@ -224,18 +295,33 @@ describe("routines", () => {
 
   it("runs one, step by step", async () => {
     const { call, load } = await setup();
-    const task = { task: "Focus", routine: "Programar" };
-    expect(await call("start-pomodoro", task)).toEqual(DONE);
-    expect(await call("start-pomodoro", task)).toEqual(failed("pomodoroActive"));
+    const input = { routine: "Programar" };
+    expect(await call("start-pomodoro", input)).toEqual(DONE);
+    expect(await call("start-pomodoro", input)).toEqual(failed("pomodoroActive"));
     expect((await load()).routine).toMatchObject({ round: 1, step: "focus" });
     const focus = { round: 1, step: "focus", waiting: false };
     expect(await call("next-step", focus)).toEqual(DONE);
     expect(await call("next-step", focus)).toEqual(failed("stepChanged"));
     expect(await call("skip-break", { ...focus, step: "short_break" })).toEqual(DONE);
-    expect(await load()).toMatchObject({ routine: { round: 2 }, pomodoro: { task: "Focus" } });
+    expect(await load()).toMatchObject({ routine: { round: 2 }, pomodoro: { routine: "Programar" } });
     expect(await call("cancel-pomodoro")).toEqual(DONE);
     expect((await load()).routine).toBeNull();
     expect(await call("next-step", focus)).toEqual(failed("notActive"));
+  });
+
+  it("offers the last one with one click, or the first if that one is gone", async () => {
+    const { call, load } = await setup();
+    const main = async () => (await load()).mainRoutine?.name ?? null;
+    const offered = [await main()];
+    await call("start-pomodoro", { routine: "Estudiar" });
+    await call("cancel-pomodoro");
+    offered.push(await main());
+    await call("delete-routine", 2);
+    offered.push(await main());
+    await call("delete-routine", 1);
+    await call("delete-routine", 3);
+    offered.push(await main());
+    expect(offered).toEqual(["Programar", "Estudiar", "Programar", null]);
   });
 
   it("creates, edits and deletes, and explains what is wrong", async () => {
@@ -246,7 +332,7 @@ describe("routines", () => {
     expect(await call("update-routine", { id: 4, ...READ, rounds: 3 })).toEqual(DONE);
     expect(await call("delete-routine", 1)).toEqual(DONE);
     expect(await call("delete-routine", 1)).toEqual(failed("routineMissing"));
-    expect(await call("start-pomodoro", { task: "A", routine: "Programar" })).toEqual(
+    expect(await call("start-pomodoro", { routine: "Programar" })).toEqual(
       failed("routineMissing"),
     );
     expect((await load()).routines.at(-1)).toEqual({ id: 4, ...READ, rounds: 3 });
@@ -426,8 +512,10 @@ describe("retention", () => {
   async function setupOld() {
     const context = await setup();
     await context.call("decline-workday");
-    await context.call("start-pomodoro", { task: "Old", plannedMinutes: 25 });
+    await context.call("start-pomodoro", { plannedMinutes: 25 });
     await context.call("finish-pomodoro");
+    await context.call("add-task", "Old");
+    await context.call("mark-task-done", 1);
     context.setTime("2027-06-30T15:00:00.000Z");
     return context;
   }
@@ -439,7 +527,7 @@ describe("retention", () => {
     const { from, ...seen } = retention.waiting;
     expect([from, seen]).toEqual([
       "2026-12-21",
-      { before: "2027-05-03", sessions: 0, pomodoros: 1, cancelled: 0 },
+      { before: "2027-05-03", sessions: 0, pomodoros: 1, cancelled: 0, tasks: 1 },
     ]);
     expect((await call("export-history", { kind: "expiring", weeks: 8 })).data).toBe("saved");
     expect(saveCsv.mock.calls[0]).toEqual([
@@ -505,7 +593,8 @@ describe("privacy", () => {
     await call("create-note", "Hello");
     const answers = JSON.stringify([
       await call("load"),
-      await call("find-notes", ""),
+      await call("list-notes", { status: "pending", text: "" }),
+      await call("load-tasks", []),
       await call("create-note", ""),
     ]);
     expect(answers).not.toContain(server.token);

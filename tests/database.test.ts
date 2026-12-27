@@ -2,11 +2,13 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { createNotesService } from "../src/core/notes.ts";
 import { createPomodorosService } from "../src/core/pomodoros.ts";
+import { createTasksService } from "../src/core/tasks.ts";
 import { createWorkdayService } from "../src/core/workday.ts";
 import { openDatabase } from "../src/db/database.ts";
 import { createNotesRepository } from "../src/db/notes-repository.ts";
 import { createPomodorosRepository } from "../src/db/pomodoros-repository.ts";
 import { migrations } from "../src/db/schema.ts";
+import { createTasksRepository } from "../src/db/tasks-repository.ts";
 import { createWorkdayRepository } from "../src/db/workday-repository.ts";
 import { createTempDatabase } from "./helpers/temp-database.ts";
 
@@ -14,7 +16,7 @@ const START = "2026-12-26T12:30:00.000Z";
 const END = "2026-12-26T13:00:00.000Z";
 
 describe("database schema", () => {
-  it("creates the seven tables of the plan", () => {
+  it("creates the eight tables of the plan", () => {
     const { db } = createTempDatabase();
     const tables = db
       .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")
@@ -26,6 +28,7 @@ describe("database schema", () => {
       "pomodoros",
       "routines",
       "settings",
+      "tasks",
       "work_schedule",
       "work_sessions",
     ]);
@@ -72,14 +75,22 @@ describe("upgrading a version 1 database", () => {
     expect(upgraded.prepare("PRAGMA user_version").get()).toEqual({
       user_version: migrations.length,
     });
-    // Everything is the same, plus the empty column of version 3.
+    // Everything is the same, plus the empty column of version 3. The text of
+    // each pomodoro is a task since version 6.
     const notes = before.notes.map((note) => ({ ...note, done_at: null }));
-    expect(read(upgraded)).toEqual({ ...before, notes });
+    const pomodorosNow = before.pomodoros.map(({ task: _task, ...row }) => ({
+      ...row,
+      routine: row["status"] === "active" ? "free" : null,
+    }));
+    expect(read(upgraded)).toEqual({ notes, pomodoros: pomodorosNow });
+    const tasks = createTasksService(createTasksRepository(upgraded));
+    expect(tasks.list("done")).toMatchObject([{ content: "Finished", doneAt: END }]);
+    expect(tasks.list("pending")).toMatchObject([{ content: "Still active" }]);
 
     // The services must work on the upgraded file, not only the tables.
     expect(createNotesService(createNotesRepository(upgraded)).list()).toHaveLength(1);
     const pomodoros = createPomodorosService(createPomodorosRepository(upgraded));
-    expect(pomodoros.current()?.task).toBe("Still active");
+    expect(pomodoros.current()).toMatchObject({ plannedMinutes: 50, startedAt: END });
     const workday = createWorkdayService(createWorkdayRepository(upgraded), "America/Bogota");
     expect(workday.status()).toEqual({ enabled: false, schedule: [] });
   });
@@ -90,7 +101,7 @@ describe("only one active record", () => {
   it("rejects a second active pomodoro, but allows one after finishing", () => {
     const { db } = createTempDatabase();
     const start = db.prepare(
-      "INSERT INTO pomodoros (task, planned_minutes, started_at, status) VALUES ('Focus', 25, ?, 'active')",
+      "INSERT INTO pomodoros (routine, planned_minutes, started_at, status) VALUES ('free', 25, ?, 'active')",
     );
     const finish = db.prepare(
       "UPDATE pomodoros SET status = 'finished', ended_at = ? WHERE status = 'active'",

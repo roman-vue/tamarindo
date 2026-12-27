@@ -2,6 +2,7 @@ import { z } from "zod";
 import { NOTE_STATUSES } from "../core/notes.ts";
 import { DEFAULT_MINUTES, MAX_MINUTES, MIN_MINUTES } from "../core/pomodoros.ts";
 import { STEPS } from "../core/rounds.ts";
+import { TASK_STATUSES } from "../core/tasks.ts";
 import { SESSION_KINDS } from "../core/workday.ts";
 
 // Only shapes and types. Limits and other rules belong to the services.
@@ -37,8 +38,14 @@ export const updateNoteBody = z.strictObject({
   tags: z.exactOptional(tags),
 });
 
+export const listTasksQuery = z.strictObject({ status: z.exactOptional(z.enum(TASK_STATUSES)) });
+
+export const taskBody = z.strictObject({ content: z.string() });
+
 export const startPomodoroBody = z.strictObject({
-  task: z.string().describe("What the user will work on"),
+  task: z.exactOptional(
+    z.string().describe("What the user will work on. Added to their pending tasks"),
+  ),
   plannedMinutes: z.exactOptional(
     z
       .number()
@@ -95,6 +102,7 @@ export const retentionBody = z.strictObject({
       sessions: z.number(),
       pomodoros: z.number(),
       cancelled: z.number(),
+      tasks: z.number(),
     }),
   ),
 });

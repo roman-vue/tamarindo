@@ -14,10 +14,12 @@ export interface ExpiredHistory {
   from: string;
   before: string;
   sessions: number;
-  /** Finished and cancelled: both keep the text of the task. */
+  /** Finished and cancelled. */
   pomodoros: number;
   /** How many of those pomodoros were cancelled. */
   cancelled: number;
+  /** Only done ones. A pending task is never old. */
+  tasks: number;
 }
 
 /** Proves that the user saw exactly this. */
@@ -45,11 +47,12 @@ export interface RetentionSettings {
 export interface RetentionRepository {
   /** Undefined for what was never saved. */
   read(): { [Key in keyof RetentionSettings]: RetentionSettings[Key] | undefined };
-  /** Sessions and pomodoros that ended before a UTC date. An active one has no end. */
+  /** Sessions, pomodoros and tasks that ended before a UTC date. An active one has no end. */
   countEndedBefore(end: string): {
     sessions: number;
     pomodoros: number;
     cancelled: number;
+    tasks: number;
     /** UTC. */
     firstDate: string | null;
   };
@@ -170,6 +173,7 @@ function isSame(expired: ExpiredHistory, seen: SeenExpired): boolean {
     expired.before === seen.before &&
     expired.sessions === seen.sessions &&
     expired.pomodoros === seen.pomodoros &&
-    expired.cancelled === seen.cancelled
+    expired.cancelled === seen.cancelled &&
+    expired.tasks === seen.tasks
   );
 }

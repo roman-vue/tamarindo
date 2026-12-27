@@ -10,6 +10,7 @@ const POSTPONED_KEY = "retention_postponed_on";
 // An active one has no end, so it is never here. A cancelled pomodoro is.
 const OLD_SESSIONS = "FROM work_sessions WHERE ended_at IS NOT NULL AND ended_at < ?";
 const OLD_POMODOROS = "FROM pomodoros WHERE ended_at IS NOT NULL AND ended_at < ?";
+const OLD_TASKS = "FROM tasks WHERE done_at IS NOT NULL AND done_at < ?";
 
 const parseWeeks = (text: string) =>
   text === "forever" ? null : (Number(text) as RetentionWeeks);
@@ -26,8 +27,10 @@ export function createRetentionRepository(db: DatabaseSync): RetentionRepository
       count(*) FILTER (WHERE status = 'cancelled') AS cancelled
     ${OLD_POMODOROS}
   `);
+  const countTasks = db.prepare(`SELECT count(*) AS total, min(done_at) AS first ${OLD_TASKS}`);
   const deleteSessions = db.prepare(`DELETE ${OLD_SESSIONS}`);
   const deletePomodoros = db.prepare(`DELETE ${OLD_POMODOROS}`);
+  const deleteTasks = db.prepare(`DELETE ${OLD_TASKS}`);
   const read = (key: string) => get.get(key)?.["value"] as string | undefined;
 
   return {
@@ -45,11 +48,15 @@ export function createRetentionRepository(db: DatabaseSync): RetentionRepository
     countEndedBefore(end) {
       const sessions = countSessions.get(end)!;
       const pomodoros = countPomodoros.get(end)!;
-      const dates = [sessions["first"], pomodoros["first"]].filter((date) => date !== null);
+      const tasks = countTasks.get(end)!;
+      const dates = [sessions, pomodoros, tasks]
+        .map((found) => found["first"])
+        .filter((date) => date !== null);
       return {
         sessions: Number(sessions["total"]),
         pomodoros: Number(pomodoros["total"]),
         cancelled: Number(pomodoros["cancelled"]),
+        tasks: Number(tasks["total"]),
         firstDate: (dates as string[]).sort()[0] ?? null,
       };
     },
@@ -64,6 +71,7 @@ export function createRetentionRepository(db: DatabaseSync): RetentionRepository
         if (deleteBefore !== undefined) {
           deleteSessions.run(deleteBefore);
           deletePomodoros.run(deleteBefore);
+          deleteTasks.run(deleteBefore);
         }
         db.exec("COMMIT");
       } catch (error) {

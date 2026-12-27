@@ -14,6 +14,7 @@ import { createRetentionService } from "../core/retention.ts";
 import { createRoutinesService } from "../core/routines.ts";
 import { createStateService } from "../core/state.ts";
 import { createSummaryService } from "../core/summary.ts";
+import { createTasksService } from "../core/tasks.ts";
 import { createWorkdayService } from "../core/workday.ts";
 import { createAiUseRepository } from "../db/ai-use-repository.ts";
 import { createCompanionRepository } from "../db/companion-repository.ts";
@@ -22,6 +23,7 @@ import { createNotesRepository } from "../db/notes-repository.ts";
 import { createPomodorosRepository } from "../db/pomodoros-repository.ts";
 import { createRetentionRepository } from "../db/retention-repository.ts";
 import { createRoutinesRepository } from "../db/routines-repository.ts";
+import { createTasksRepository } from "../db/tasks-repository.ts";
 import { createWorkdayRepository } from "../db/workday-repository.ts";
 import { createApp } from "./app.ts";
 import type { Config } from "./config.ts";
@@ -81,11 +83,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     });
     const notes = createNotesService(createNotesRepository(db), clock, onChange);
     const routines = createRoutinesService(createRoutinesRepository(db), onChange);
+    const tasks = createTasksService(createTasksRepository(db), clock, onChange);
     const pomodoros = createPomodorosService(
       createPomodorosRepository(db),
       clock,
       onChange,
       routines.findByName,
+      tasks.addOnce,
     );
     const retention = createRetentionService(
       createRetentionRepository(db),
@@ -101,12 +105,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       retention.deletesBefore,
     );
     const state = createStateService(pomodoros, workday, clock);
-    const summary = createSummaryService(notes, pomodoros, workday, timeZone, clock);
+    const summary = createSummaryService(notes, pomodoros, workday, tasks, timeZone, clock);
     const companion = createCompanionService(createCompanionRepository(db), onChange);
-    const history = createHistoryService(pomodoros, workday, timeZone, clock);
+    const history = createHistoryService(pomodoros, workday, tasks, timeZone, clock);
     const services = { notes, pomodoros, workday, state, summary, retention };
     const app = createApp({
       ...services,
+      tasks,
       companion,
       routines,
       history,

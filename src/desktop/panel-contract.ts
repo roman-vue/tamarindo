@@ -10,17 +10,15 @@ import type {
 } from "../core/retention.ts";
 import type { CurrentRoutine, SeenStep } from "../core/rounds.ts";
 import type { Routine, RoutineInput } from "../core/routines.ts";
+import type { Task, TaskStatus } from "../core/tasks.ts";
 import type { CorrectWorkInput, ScheduleDay, WorkSessionKind } from "../core/workday.ts";
 
 // What the main process and the panel page say to each other. Only types: the
 // page is compiled without Node.
 
-export interface PanelNote {
+export interface ListedNote {
   id: number;
   content: string;
-}
-
-export interface ListedNote extends PanelNote {
   tags: string[];
   /** When it was created, done or archived. It depends on the list. */
   date: string;
@@ -74,9 +72,15 @@ export interface EditDraft {
   content: string;
 }
 
-export type StartInput =
-  | { task: string; plannedMinutes: number }
-  | { task: string; routine: string };
+export type StartInput = { plannedMinutes: number } | { routine: string };
+
+/** The short list of the panel. */
+export interface ShortTasks {
+  /** The newest pending ones, and those that the user marked while it was open. */
+  tasks: Task[];
+  /** How many are pending in total. */
+  pending: number;
+}
 
 /** One question at a time goes before the normal panel. */
 export type PanelView = "welcome" | "finish" | "retention" | "main";
@@ -104,6 +108,8 @@ export interface PanelData {
   pomodoro: CurrentPomodoro | null;
   routine: CurrentRoutine | null;
   routines: Routine[];
+  /** The one that starts with one click. Null without routines. */
+  mainRoutine: Routine | null;
   workday: {
     enabled: boolean;
     session: { kind: WorkSessionKind; startedAt: string } | null;
@@ -126,8 +132,13 @@ export type StartWorkResult = "started" | "ask";
 
 export interface PanelBridge {
   load(): Promise<Result<PanelData>>;
-  /** Only a few of the pending ones. */
-  findNotes(text: string): Promise<Result<PanelNote[]>>;
+  loadTasks(touched: number[]): Promise<Result<ShortTasks>>;
+  listTasks(status: TaskStatus): Promise<Result<Task[]>>;
+  addTask(content: string): Promise<Result>;
+  editTask(input: { id: number; content: string }): Promise<Result>;
+  deleteTask(id: number): Promise<Result>;
+  markTaskDone(id: number): Promise<Result>;
+  markTaskPending(id: number): Promise<Result>;
   createNote(content: string): Promise<Result>;
   listNotes(input: { status: NoteStatus; text: string }): Promise<Result<ListedNote[]>>;
   updateNote(input: { id: number; content: string }): Promise<Result>;
@@ -193,7 +204,6 @@ export interface PanelTexts {
   notePlaceholder: string;
   noteSaved: string;
   searchPlaceholder: string;
-  noNotes: string;
   noMatches: string;
   archive: string;
   allNotes: string;
@@ -205,8 +215,19 @@ export interface PanelTexts {
   done: string;
   edit: string;
   restore: string;
+  notDone: string;
   pomodoroTitle: string;
+  otherPomodoro: string;
+  editRoutines: string;
+  tasksTitle: string;
+  allTasks: string;
+  noTasks: string;
   taskPlaceholder: string;
+  add: string;
+  taskCreated: string;
+  taskDone: string;
+  taskOne: string;
+  taskMany: string;
   minutes: string;
   start: string;
   finish: string;
@@ -247,6 +268,7 @@ export interface PanelTexts {
   workdayTitle: string;
   startWork: string;
   finishWork: string;
+  startShort: string;
   workingSince: string;
   updateSince: string;
   weekOvertime: string;
@@ -300,6 +322,7 @@ export interface PanelTexts {
   sessionsCount: string;
   pomodorosCount: string;
   ofCancelled: string;
+  tasksCount: string;
   retentionKeeps: string;
   exportFirst: string;
   confirmRetention: string;

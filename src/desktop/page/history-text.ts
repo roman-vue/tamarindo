@@ -30,11 +30,19 @@ export function describePomodoros({ pomodoros, focusMs }: HistoryTotals, texts: 
 
 /** What the retention is about to delete. */
 export function describeExpired(
-  { sessions, pomodoros, cancelled }: ExpiredHistory,
-  texts: Pick<PanelTexts, "sessionsCount" | "pomodorosCount" | "ofCancelled">,
+  { sessions, pomodoros, cancelled, tasks }: ExpiredHistory,
+  texts: Pick<PanelTexts, "sessionsCount" | "pomodorosCount" | "ofCancelled" | "tasksCount">,
 ): string {
   const note = cancelled > 0 ? ` (${cancelled} ${texts.ofCancelled})` : "";
-  return `${texts.sessionsCount}: ${sessions} · ${texts.pomodorosCount}: ${pomodoros}${note}`;
+  return [
+    `${texts.sessionsCount}: ${sessions}`,
+    `${texts.pomodorosCount}: ${pomodoros}${note}`,
+    `${texts.tasksCount}: ${tasks}`,
+  ].join(" · ");
+}
+
+export function describeDone(count: number, texts: Pick<PanelTexts, "taskOne" | "taskMany">): string {
+  return `${count} ${count === 1 ? texts.taskOne : texts.taskMany}`;
 }
 
 /** "21 – 27 dic 2026". The dates are local, so they are read as UTC to not move. */

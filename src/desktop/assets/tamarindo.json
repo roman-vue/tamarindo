@@ -52,6 +52,61 @@
       ],
       "loop": false,
       "restFrame": 3
+    },
+    "concentrado": {
+      "row": 4,
+      "frames": 6,
+      "durationsMs": [
+        150,
+        120,
+        120,
+        120,
+        120,
+        150
+      ],
+      "loop": false,
+      "restFrame": 5
+    },
+    "descanso": {
+      "row": 5,
+      "frames": 5,
+      "durationsMs": [
+        200,
+        250,
+        500,
+        250,
+        200
+      ],
+      "loop": false,
+      "restFrame": 4
+    },
+    "saludo": {
+      "row": 6,
+      "frames": 6,
+      "durationsMs": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "loop": false,
+      "restFrame": 5
+    },
+    "celebra": {
+      "row": 7,
+      "frames": 6,
+      "durationsMs": [
+        120,
+        110,
+        140,
+        110,
+        140,
+        200
+      ],
+      "loop": false,
+      "restFrame": 5
     }
   }
 }

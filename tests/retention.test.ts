@@ -30,15 +30,19 @@ function setup({ timeZone = "America/Bogota", now = NOW } = {}) {
       db
         .prepare("INSERT INTO work_sessions (kind, started_at, ended_at) VALUES ('normal', ?, ?)")
         .run(startedAt, endedAt),
-    addPomodoro: (endedAt: string | null, status = "finished", task = "Focus") =>
+    addPomodoro: (endedAt: string | null, status = "finished") =>
       db
         .prepare(
-          "INSERT INTO pomodoros (task, planned_minutes, started_at, ended_at, status) VALUES (?, 25, ?, ?, ?)",
+          "INSERT INTO pomodoros (routine, planned_minutes, started_at, ended_at, status) VALUES ('free', 25, ?, ?, ?)",
         )
-        .run(task, VERY_OLD, endedAt, status),
+        .run(VERY_OLD, endedAt, status),
+    addTask: (doneAt: string | null, content = "Focus") =>
+      db
+        .prepare("INSERT INTO tasks (content, created_at, done_at) VALUES (?, ?, ?)")
+        .run(content, VERY_OLD, doneAt),
     /** How many are left of each kind. */
     left: () =>
-      ["work_sessions", "pomodoros"].map((table) =>
+      ["work_sessions", "pomodoros", "tasks"].map((table) =>
         Number(db.prepare(`SELECT count(*) AS n FROM ${table}`).get()!["n"]),
       ),
   };
@@ -52,11 +56,14 @@ function setupOld() {
   context.addPomodoro(FIRST_KEPT);
   context.addPomodoro(LAST_DELETED, "cancelled");
   context.addPomodoro(FIRST_KEPT, "cancelled");
+  context.addTask(LAST_DELETED);
+  context.addTask(FIRST_KEPT);
+  context.addTask(null);
   return context;
 }
 
 // The cancelled one is also one of the two pomodoros.
-const SEEN = { before: BEFORE, sessions: 1, pomodoros: 2, cancelled: 1 };
+const SEEN = { before: BEFORE, sessions: 1, pomodoros: 2, cancelled: 1, tasks: 1 };
 
 describe("nothing is deleted without a yes", () => {
   it("keeps 8 weeks by default, and only says what is old", () => {
@@ -68,22 +75,22 @@ describe("nothing is deleted without a yes", () => {
       ask: true,
       deletedBefore: null,
     });
-    expect(left()).toEqual([2, 4]);
+    expect(left()).toEqual([2, 4, 3]);
   });
 
   it("deletes after the yes, and then by itself", () => {
     const { retention, addPomodoro, left, setTime } = setupOld();
     const after = retention.choose({ weeks: 8, seen: SEEN });
     expect(after).toEqual({ weeks: 8, waiting: null, ask: false, deletedBefore: BEFORE });
-    expect(left()).toEqual([1, 2]);
+    expect(left()).toEqual([1, 2, 2]);
 
     addPomodoro("2026-12-20T12:00:00.000Z");
     retention.deleteOld();
-    expect(left()).toEqual([1, 3]);
+    expect(left()).toEqual([1, 3, 2]);
     // One week later, one more week is old.
     setTime("2027-01-04T17:00:00.000Z");
     retention.deleteOld();
-    expect(left()).toEqual([0, 1]);
+    expect(left()).toEqual([0, 1, 1]);
     expect(retention.status().deletedBefore).toBe("2026-11-09");
   });
 
@@ -92,12 +99,13 @@ describe("nothing is deleted without a yes", () => {
     ["the sessions", { sessions: 2 }],
     ["the pomodoros", { pomodoros: 0 }],
     ["the cancelled ones", { cancelled: 0 }],
+    ["the tasks", { tasks: 0 }],
   ])("does not accept a yes when %s changed", (_case, change) => {
     const { retention, left } = setupOld();
     expect(() => retention.choose({ weeks: 8, seen: { ...SEEN, ...change } })).toThrow(
       ConflictError,
     );
-    expect(left()).toEqual([2, 4]);
+    expect(left()).toEqual([2, 4, 3]);
     expect(retention.status().waiting).not.toBeNull();
   });
 
@@ -106,24 +114,24 @@ describe("nothing is deleted without a yes", () => {
     retention.choose({ weeks: 8, seen: SEEN });
     expect(() => retention.choose({ weeks: 4 })).toThrow(ConflictError);
     expect(retention.status().weeks).toBe(8);
-    expect(left()).toEqual([1, 2]);
+    expect(left()).toEqual([1, 2, 2]);
 
     const { from: _from, ...seen } = retention.preview(4)!;
-    expect(seen).toEqual({ before: "2026-11-23", sessions: 1, pomodoros: 2, cancelled: 1 });
+    expect(seen).toEqual({ before: "2026-11-23", sessions: 1, pomodoros: 2, cancelled: 1, tasks: 1 });
     expect(retention.choose({ weeks: 4, seen }).weeks).toBe(4);
-    expect(left()).toEqual([0, 0]);
+    expect(left()).toEqual([0, 0, 1]);
   });
 
   // The old yes was for more weeks. Nobody has said yes to these.
   it("forgets the yes when a shorter time had nothing to delete yet", () => {
     const { retention, addPomodoro, left, setTime } = setup();
     addPomodoro(LAST_DELETED);
-    retention.choose({ weeks: 8, seen: { ...SEEN, sessions: 0, pomodoros: 1, cancelled: 0 } });
+    retention.choose({ weeks: 8, seen: { ...SEEN, sessions: 0, pomodoros: 1, cancelled: 0, tasks: 0 } });
     addPomodoro("2026-12-01T12:00:00.000Z");
     expect(retention.choose({ weeks: 4 }).weeks).toBe(4);
     setTime("2027-01-11T17:00:00.000Z");
     retention.deleteOld();
-    expect(left()).toEqual([0, 1]);
+    expect(left()).toEqual([0, 1, 0]);
     expect(retention.status()).toMatchObject({ ask: true, waiting: { pomodoros: 1 } });
   });
 
@@ -132,7 +140,7 @@ describe("nothing is deleted without a yes", () => {
     retention.choose({ weeks: null });
     addSession(VERY_OLD, "2019-12-31T12:00:00.000Z");
     expect(() => retention.choose({ weeks: 26 })).toThrow(ConflictError);
-    expect(left()).toEqual([1, 0]);
+    expect(left()).toEqual([1, 0, 0]);
   });
 
   it("never deletes with forever, even after a yes", () => {
@@ -141,7 +149,7 @@ describe("nothing is deleted without a yes", () => {
     retention.choose({ weeks: null });
     addPomodoro(VERY_OLD);
     retention.deleteOld();
-    expect(left()).toEqual([1, 3]);
+    expect(left()).toEqual([1, 3, 2]);
     expect(retention.status()).toMatchObject({ weeks: null, waiting: null, ask: false });
     expect(() => retention.choose({ weeks: null, seen: SEEN })).toThrow(ConflictError);
   });
@@ -149,19 +157,31 @@ describe("nothing is deleted without a yes", () => {
   it("a longer time needs no question", () => {
     const { retention, left } = setupOld();
     expect(retention.choose({ weeks: 26 }).weeks).toBe(26);
-    expect(left()).toEqual([2, 4]);
+    expect(left()).toEqual([2, 4, 3]);
   });
 
-  // They have the text of a task too, so they must not wait for a finished one.
   it("asks when only a cancelled pomodoro is old, and deletes it after the yes", () => {
     const { retention, addPomodoro, left } = setup();
     addPomodoro(LAST_DELETED, "cancelled");
     retention.deleteOld();
-    expect(left()).toEqual([0, 1]);
-    const seen = { before: BEFORE, sessions: 0, pomodoros: 1, cancelled: 1 };
+    expect(left()).toEqual([0, 1, 0]);
+    const seen = { before: BEFORE, sessions: 0, pomodoros: 1, cancelled: 1, tasks: 0 };
     expect(retention.status()).toMatchObject({ ask: true, waiting: seen });
     retention.choose({ weeks: 8, seen });
-    expect(left()).toEqual([0, 0]);
+    expect(left()).toEqual([0, 0, 0]);
+  });
+
+  it("asks when only a done task is old, and never deletes a pending one", () => {
+    const { retention, addTask, left } = setup();
+    addTask(null);
+    expect(retention.preview(8)).toBeNull();
+    addTask(LAST_DELETED);
+    retention.deleteOld();
+    expect(left()).toEqual([0, 0, 2]);
+    const seen = { before: BEFORE, sessions: 0, pomodoros: 0, cancelled: 0, tasks: 1 };
+    expect(retention.status()).toMatchObject({ ask: true, waiting: seen });
+    retention.choose({ weeks: 8, seen });
+    expect(left()).toEqual([0, 0, 1]);
   });
 
   it("asks again another day after a not now, also after a restart", () => {
@@ -202,7 +222,7 @@ describe("what is never deleted", () => {
         ('Done', '${VERY_OLD}', '${VERY_OLD}', '${VERY_OLD}', NULL),
         ('Archived', '${VERY_OLD}', '${VERY_OLD}', NULL, '${VERY_OLD}');
       INSERT INTO active_routine VALUES
-        (1, 'Old', 25, 5, 15, 4, 'Task', 1, 'short_break', '${VERY_OLD}');
+        (1, 'Old', 25, 5, 15, 4, 1, 'short_break', '${VERY_OLD}');
       INSERT INTO work_schedule VALUES (1, '07:30', '17:00');
       INSERT INTO settings VALUES ('workday_tracking', 'on');
     `);
@@ -214,6 +234,7 @@ describe("what is never deleted", () => {
       schedule: read("SELECT * FROM work_schedule"),
       tracking: read("SELECT * FROM settings WHERE key = 'workday_tracking'"),
       sessions: read(`SELECT * FROM work_sessions WHERE ended_at IS NULL OR ended_at >= '${FIRST_KEPT}'`),
+      tasks: read(`SELECT * FROM tasks WHERE done_at IS NULL OR done_at >= '${FIRST_KEPT}'`),
       pomodoros: read(
         `SELECT * FROM pomodoros WHERE ended_at IS NULL OR ended_at >= '${FIRST_KEPT}'`,
       ),
@@ -226,14 +247,15 @@ describe("what is never deleted", () => {
     expect(others()).toEqual(before);
     expect(read("SELECT * FROM work_sessions")).toHaveLength(2);
     expect(read("SELECT * FROM pomodoros")).toHaveLength(3);
+    expect(read("SELECT * FROM tasks")).toHaveLength(2);
   });
 
-  it("deletes nothing if one part fails", () => {
+  it.each(["pomodoros", "work_sessions", "tasks"])("deletes nothing if the %s fail", (table) => {
     const { db, retention, left } = setupOld();
-    db.exec(`CREATE TRIGGER broken BEFORE DELETE ON pomodoros
+    db.exec(`CREATE TRIGGER broken BEFORE DELETE ON ${table}
       BEGIN SELECT RAISE(ABORT, 'broken'); END`);
     expect(() => retention.choose({ weeks: 8, seen: SEEN })).toThrow("broken");
-    expect(left()).toEqual([2, 4]);
+    expect(left()).toEqual([2, 4, 3]);
     expect(retention.status()).toMatchObject({ waiting: SEEN, deletedBefore: null });
   });
 });
@@ -266,11 +288,11 @@ describe("the limit is a local Monday", () => {
 });
 
 it("does not leave the deleted text inside the file", () => {
-  const { path, db, retention, addPomodoro } = setup();
+  const { path, db, retention, addTask } = setup();
   const secret = "very-private-task";
-  addPomodoro(VERY_OLD, "cancelled", secret);
+  addTask(VERY_OLD, secret);
   expect(readFileSync(path).includes(secret)).toBe(true);
-  retention.choose({ weeks: 8, seen: { before: BEFORE, sessions: 0, pomodoros: 1, cancelled: 1 } });
+  retention.choose({ weeks: 8, seen: { before: BEFORE, sessions: 0, pomodoros: 0, cancelled: 0, tasks: 1 } });
   db.close();
   expect(readFileSync(path).includes(secret)).toBe(false);
 });

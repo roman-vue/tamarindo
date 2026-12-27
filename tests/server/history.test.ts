@@ -6,12 +6,17 @@ import { createTempFolder, startTestServer, type TestServer } from "../helpers/t
 
 const MONDAY = { weekday: 1, startTime: "07:30", endTime: "17:00" };
 const OLD = "2026-01-05T15:00:00.000Z";
-const SEEN = { before: "2026-10-26", sessions: 0, pomodoros: 1, cancelled: 0 };
+const SEEN = { before: "2026-10-26", sessions: 0, pomodoros: 1, cancelled: 0, tasks: 1 };
 const RANGE = "from=2026-12-21&to=2026-12-27";
 
-async function finishPomodoro({ send }: TestServer, task = "Focus") {
-  await send("POST", "/pomodoros", { body: { task } });
+async function finishPomodoro({ send }: TestServer) {
+  await send("POST", "/pomodoros", { body: {} });
   await send("POST", "/pomodoros/current/finish");
+}
+
+async function finishTask({ send }: TestServer, content: string) {
+  const { id } = (await send("POST", "/tasks", { body: { content } })).body.data;
+  await send("POST", `/tasks/${id}/done`);
 }
 
 /** Monday: 07:30-18:00, and an update from 20:00 to 22:00. */
@@ -34,7 +39,8 @@ async function setupWork() {
 async function setupOld(options: Parameters<typeof startTestServer>[0] = {}) {
   const server = await startTestServer(options);
   server.setTime(OLD);
-  await finishPomodoro(server, "Old task");
+  await finishPomodoro(server);
+  await finishTask(server, "Old task");
   server.setTime("2026-12-27T17:00:00.000Z");
   return server;
 }
@@ -98,6 +104,10 @@ describe("retention", () => {
       before: "2026-11-23",
     });
     expect((await send("PUT", "/retention", { body: { weeks: 4 } })).status).toBe(409);
+    // Without the tasks, the user did not see everything.
+    const { tasks: _tasks, ...partial } = SEEN;
+    const incomplete = await send("PUT", "/retention", { body: { weeks: 8, seen: partial } });
+    expect(incomplete.status).toBe(400);
     expect((await send("PUT", "/retention", { body: { weeks: 5 } })).status).toBe(400);
     expect((await send("PUT", "/retention", { body: {} })).status).toBe(400);
     expect((await send("POST", "/retention/postpone")).body.data.ask).toBe(false);
@@ -152,7 +162,8 @@ describe("retention", () => {
     const dataDir = createTempFolder();
     const first = await setupOld({ dataDir });
     await first.send("PUT", "/retention", { body: { weeks: 8, seen: SEEN } });
-    await finishPomodoro(first, "my-private-text");
+    await finishPomodoro(first);
+    await finishTask(first, "my-private-text");
     await first.close();
     const db = new DatabaseSync(join(dataDir, "tamarindo.db"));
     db.exec(`CREATE TRIGGER broken BEFORE DELETE ON pomodoros

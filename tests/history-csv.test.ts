@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { historyToCsv } from "../src/core/history-csv.ts";
 import type { History, HistoryDay, HistoryPomodoro, HistorySession } from "../src/core/history.ts";
+import type { Task } from "../src/core/tasks.ts";
 import { messagesFor } from "../src/desktop/messages.ts";
 
 const NO_TOTALS = {
@@ -17,16 +18,28 @@ const createDay = (date: string, day: Partial<HistoryDay>): HistoryDay => ({
   date,
   pomodoros: [],
   sessions: [],
+  tasks: [],
   totals: NO_TOTALS,
   ...day,
 });
 
 const createPomodoro = (changes: Partial<HistoryPomodoro> = {}): HistoryPomodoro => ({
   id: 1,
-  task: "Revisar API",
+  routine: "Programar",
   startedAt: "2026-12-21T14:10:00.000Z",
   endedAt: "2026-12-21T14:35:00.000Z",
   focusMs: 25 * 60_000,
+  ...changes,
+});
+
+const NOWHERE = { routine: null, workday: null };
+const createTask = (changes: Partial<Task> = {}): Task => ({
+  id: 1,
+  content: "Revisar API",
+  createdAt: "2026-12-20T14:10:00.000Z",
+  createdIn: NOWHERE,
+  doneAt: "2026-12-21T14:35:00.000Z",
+  doneIn: NOWHERE,
   ...changes,
 });
 
@@ -64,10 +77,10 @@ const write = (days: HistoryDay[], timeZone = "America/Bogota", format = es) => 
 const rowsOf = (days: HistoryDay[], timeZone?: string) =>
   write(days, timeZone)!.split("\r\n").slice(1, -1);
 const taskCell = (task: string) =>
-  rowsOf([createDay("2026-12-21", { pomodoros: [createPomodoro({ task })] })])
+  rowsOf([createDay("2026-12-21", { tasks: [createTask({ content: task })] })])
     .join("\r\n")
-    .split(";2026-12-21 09:10")[0]!
-    .replace("2026-12-21;Pomodoro;", "");
+    .split(";2026-12-20 09:10")[0]!
+    .replace("2026-12-21;Tarea;", "");
 
 describe("history as CSV", () => {
   it("writes the example of the plan", () => {
@@ -87,10 +100,46 @@ describe("history as CSV", () => {
       }),
     ]);
     expect(rows).toEqual([
-      `2026-12-21;Jornada;;2026-12-21 07:30;2026-12-21 18:00;630;60;0;No;${ZONE}`,
-      `2026-12-21;Pomodoro;Revisar API;2026-12-21 09:10;2026-12-21 09:35;25;;;;${ZONE}`,
-      `2026-12-21;Actualización;;2026-12-21 20:00;2026-12-21 22:00;120;0;120;Sí;${ZONE}`,
+      `2026-12-21;Jornada;;2026-12-21 07:30;2026-12-21 18:00;630;60;0;No;${ZONE};;`,
+      `2026-12-21;Pomodoro;Programar;2026-12-21 09:10;2026-12-21 09:35;25;;;;${ZONE};;`,
+      `2026-12-21;Actualización;;2026-12-21 20:00;2026-12-21 22:00;120;0;120;Sí;${ZONE};;`,
     ]);
+  });
+
+  it("writes a task with where it was created and done, and without minutes", () => {
+    const session = { id: 1, startedAt: "2026-12-21T12:30:00.000Z" };
+    const task = createTask({
+      createdIn: { routine: null, workday: { ...session, kind: "update" } },
+      doneIn: { routine: "Programar", workday: { ...session, kind: "normal" } },
+    });
+    const free = createTask({ doneIn: { routine: "free", workday: null } });
+    const row = `2026-12-21;Tarea;Revisar API;2026-12-20 09:10;2026-12-21 09:35;;;;;${ZONE}`;
+    expect(rowsOf([createDay("2026-12-21", { tasks: [task, free] })])).toEqual([
+      `${row};Actualización 2026-12-21 07:30;Programar · Jornada 2026-12-21 07:30`,
+      `${row};;Libre`,
+    ]);
+  });
+
+  // The user writes that name.
+  it("writes the name of a routine as plain text too", () => {
+    const place = { routine: "=1+1", workday: null };
+    const [pomodoro, task] = rowsOf([
+      createDay("2026-12-21", {
+        pomodoros: [createPomodoro({ routine: "=1+1" })],
+        tasks: [createTask({ createdIn: place, doneIn: place })],
+      }),
+    ]);
+    expect(pomodoro).toContain(";Pomodoro;'=1+1;");
+    expect(task!.endsWith(";'=1+1;'=1+1")).toBe(true);
+  });
+
+  it.each([
+    ["free", "Libre"],
+    // The old ones did not save it.
+    [null, ""],
+  ])("writes a pomodoro of the routine %j", (routine, cell) => {
+    const [row] = rowsOf([createDay("2026-12-21", { pomodoros: [createPomodoro({ routine })] })]);
+    expect(row!.startsWith(`2026-12-21;Pomodoro;${cell};2026-12-21 09:10`)).toBe(true);
   });
 
   it("starts with the mark that Excel needs for the accents, and the headers", () => {
@@ -98,12 +147,14 @@ describe("history as CSV", () => {
     expect(csv.startsWith("\uFEFFFecha;Tipo;Detalle;Inicio;Fin;Minutos;Extra normal (min);")).toBe(
       true,
     );
+    // The new columns are the last ones, so an old spreadsheet still works.
+    expect(csv.split("\r\n")[0]!.endsWith(";Creada en;Hecha en")).toBe(true);
   });
 
   it("uses commas in English", () => {
-    const days = [createDay("2026-12-21", { pomodoros: [createPomodoro({ task: "a;b, c" })] })];
+    const days = [createDay("2026-12-21", { tasks: [createTask({ content: "a;b, c" })] })];
     const csv = write(days, "America/Bogota", messagesFor("en-US").csv)!;
-    expect(csv).toContain('2026-12-21,Pomodoro,"a;b, c",2026-12-21 09:10');
+    expect(csv).toContain('2026-12-21,Task,"a;b, c",2026-12-20 09:10');
   });
 
   it.each([
@@ -143,6 +194,6 @@ describe("history as CSV", () => {
     ["Asia/Kolkata", "Asia/Kolkata (UTC+05:30)"],
   ])("writes the offset of %s", (timeZone, text) => {
     const days = [createDay("2026-12-21", { pomodoros: [createPomodoro()] })];
-    expect(rowsOf(days, timeZone)[0]!.endsWith(`;${text}`)).toBe(true);
+    expect(rowsOf(days, timeZone)[0]!.endsWith(`;${text};;`)).toBe(true);
   });
 });

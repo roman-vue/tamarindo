@@ -15,7 +15,7 @@ export function createState(changes: Partial<CurrentState> = {}): CurrentState {
 export function createPomodoro(changes: Partial<CurrentPomodoro> = {}): CurrentPomodoro {
   return {
     id: 1,
-    task: "Focus",
+    routine: "free",
     plannedMinutes: 25,
     startedAt: "2026-12-21T15:00:00.000Z",
     endedAt: null,
@@ -29,7 +29,6 @@ export function createPomodoro(changes: Partial<CurrentPomodoro> = {}): CurrentP
 export function createRoutine(changes: Partial<CurrentRoutine> = {}): CurrentRoutine {
   return {
     name: "Programar",
-    task: "Focus",
     round: 1,
     step: "short_break",
     rounds: 4,

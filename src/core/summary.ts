@@ -2,6 +2,7 @@ import type { Clock } from "./clock.ts";
 import { ValidationError } from "./errors.ts";
 import type { Note, NotesService } from "./notes.ts";
 import type { Pomodoro, PomodorosService } from "./pomodoros.ts";
+import type { Task, TasksService } from "./tasks.ts";
 import { isLocalDate, localDateOf, utcRange, validateTimeZone } from "./time-zone.ts";
 import type { WorkdayService, WorkTotals } from "./workday.ts";
 
@@ -13,6 +14,10 @@ export interface DaySummary {
   notes: Note[];
   /** Pomodoros finished that day, oldest first. */
   pomodoros: Pomodoro[];
+  /** Done that day, oldest first. */
+  tasksDone: Task[];
+  /** Created that day or before, and still pending now. Newest first. */
+  tasksPending: Task[];
   /** Null when workday tracking is off. */
   work: WorkTotals | null;
 }
@@ -23,6 +28,7 @@ export function createSummaryService(
   notes: NotesService,
   pomodoros: PomodorosService,
   workday: WorkdayService,
+  tasks: TasksService,
   timeZone: string,
   clock: Clock = () => new Date(),
 ) {
@@ -40,6 +46,8 @@ export function createSummaryService(
         timeZone,
         notes: notes.createdBetween(start, end),
         pomodoros: pomodoros.finishedBetween(start, end),
+        tasksDone: tasks.doneBetween(start, end),
+        tasksPending: tasks.list("pending").filter(({ createdAt }) => createdAt < end),
         work: workday.status().enabled ? workday.totalsOf(date) : null,
       };
     },

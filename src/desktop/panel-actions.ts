@@ -2,6 +2,7 @@ import { z } from "zod";
 import { historyToCsv } from "../core/history-csv.ts";
 import { NOTE_STATUSES, type Note } from "../core/notes.ts";
 import { RETENTION_WEEKS } from "../core/retention.ts";
+import { TASK_STATUSES } from "../core/tasks.ts";
 import { addDays, localDateOf, startOfWeek } from "../core/time-zone.ts";
 import { SESSION_KINDS, type DateRange } from "../core/workday.ts";
 import { retentionBody, routineBody, scheduleBody, seenStepBody } from "../server/validation.ts";
@@ -16,14 +17,13 @@ import type {
   HistoryData,
   ListedNote,
   PanelData,
-  PanelNote,
+  ShortTasks,
   StartWorkResult,
 } from "./panel-contract.ts";
 import { loadPanelData } from "./panel-data.ts";
 
-const MAX_SHOWN_NOTES = 5;
+const MAX_SHOWN_TASKS = 5;
 const MAX_NOTE_LENGTH = 10_000;
-const MAX_TASK_LENGTH = 200;
 
 export interface PanelActionsOptions {
   api: ApiClient;
@@ -50,7 +50,7 @@ export function createPanelActions(options: PanelActionsOptions): Record<string,
   const nothing = z.undefined();
   const noteId = z.int().positive();
   const noteText = z.string().max(MAX_NOTE_LENGTH);
-  const task = z.string().max(MAX_TASK_LENGTH);
+  const taskId = z.int().positive();
   const routineId = z.int().positive();
   const sessionId = z.int().positive();
   const weeks = z.literal([...RETENTION_WEEKS]);
@@ -80,12 +80,37 @@ export function createPanelActions(options: PanelActionsOptions): Record<string,
       return { ...data, dataFolder, locale, texts: messages.panel, draft, editDraft };
     }),
 
-    "panel:find-notes": action(noteText, async (text) => {
-      const notes = await api.findNotes("pending", text);
-      return notes
-        .slice(0, MAX_SHOWN_NOTES)
-        .map(({ id, content }): PanelNote => ({ id, content }));
+    "panel:load-tasks": action(z.array(taskId).max(10_000), async (touched): Promise<ShortTasks> => {
+      const [pending, done] = await Promise.all([api.tasks("pending"), api.tasks("done")]);
+      const isTouched = (id: number) => touched.includes(id);
+      const tasks = [
+        ...pending.filter(({ id }, position) => position < MAX_SHOWN_TASKS || isTouched(id)),
+        ...done.filter(({ id }) => isTouched(id)),
+      ];
+      // By creation, so a task does not move when it is marked.
+      tasks.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
+      return { tasks, pending: pending.length };
     }),
+    "panel:list-tasks": action(z.enum(TASK_STATUSES), (status) => api.tasks(status)),
+    "panel:add-task": action(noteText, async (content) => {
+      await api.addTask(content);
+    }),
+    "panel:edit-task": action(
+      z.strictObject({ id: taskId, content: noteText }),
+      async ({ id, content }) => {
+        await api.editTask(id, content);
+      },
+    ),
+    "panel:delete-task": action(taskId, async (id) => {
+      await api.deleteTask(id);
+    }),
+    "panel:mark-task-done": action(taskId, async (id) => {
+      await api.markTaskDone(id);
+    }),
+    "panel:mark-task-pending": action(taskId, async (id) => {
+      await api.markTaskPending(id);
+    }),
+
     "panel:create-note": action(noteText, async (content) => {
       await api.createNote(content);
       draft = "";
@@ -125,8 +150,8 @@ export function createPanelActions(options: PanelActionsOptions): Record<string,
 
     "panel:start-pomodoro": action(
       z.union([
-        z.strictObject({ task, plannedMinutes: z.number() }),
-        z.strictObject({ task, routine: z.string() }),
+        z.strictObject({ plannedMinutes: z.number() }),
+        z.strictObject({ routine: z.string() }),
       ]),
       async (input) => {
         await api.startPomodoro(input);
@@ -267,6 +292,8 @@ function toListedNote({ id, content, tags, createdAt, doneAt, archivedAt }: Note
 }
 
 const INVALID: Record<string, keyof PanelErrors> = {
+  "panel:add-task": "invalidTask",
+  "panel:edit-task": "invalidTask",
   "panel:create-note": "invalidNote",
   "panel:update-note": "invalidNote",
   "panel:start-pomodoro": "invalidPomodoro",
@@ -294,6 +321,10 @@ const CONFLICTS: Record<string, keyof PanelErrors> = {
 };
 
 const MISSING: Record<string, keyof PanelErrors> = {
+  "panel:edit-task": "taskMissing",
+  "panel:delete-task": "taskMissing",
+  "panel:mark-task-done": "taskMissing",
+  "panel:mark-task-pending": "taskMissing",
   "panel:start-pomodoro": "routineMissing",
   "panel:update-routine": "routineMissing",
   "panel:delete-routine": "routineMissing",

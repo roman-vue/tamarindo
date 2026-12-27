@@ -43,14 +43,14 @@ describe.each(["modern", "legacy"] as const)("with the %s protocol", (era) => {
     await mcp.call("start_pomodoro", { task: "Focus", plannedMinutes: 50 });
     expect(await mcp.call("current_state")).toMatchObject({
       mood: "calm",
-      pomodoro: { task: "Focus", remainingSeconds: 3000 },
+      pomodoro: { routine: "free", remainingSeconds: 3000 },
     });
     expect(await mcp.call("finish_pomodoro")).toMatchObject({ status: "finished" });
     expect(await mcp.call("current_state")).toMatchObject({ mood: "happy", pomodoro: null });
 
-    await mcp.call("start_pomodoro", { task: "Focus", routine: "programar" });
+    await mcp.call("start_pomodoro", { routine: "programar" });
     expect(await mcp.call("current_state")).toMatchObject({
-      pomodoro: { task: "Focus", plannedMinutes: 25 },
+      pomodoro: { routine: "Programar", plannedMinutes: 25 },
       routine: { name: "Programar", round: 1, rounds: 4, step: "focus", waiting: false },
     });
     expect(await mcp.call("finish_pomodoro")).toMatchObject({ status: "finished" });
@@ -135,6 +135,7 @@ describe("tools", () => {
     const result = await client.callTool({ name, arguments: input });
     expect(result.isError).toBe(true);
     expect((await server.send("GET", "/notes")).body.data).toEqual([]);
+    expect((await server.send("GET", "/tasks")).body.data).toEqual([]);
     expect((await server.send("GET", "/state")).body.data.pomodoro).toBeNull();
   });
 
@@ -173,6 +174,56 @@ describe("tools", () => {
     });
   });
 
+  it("starts without a task, and does not repeat one that already waits", async () => {
+    const server = await startTestServer();
+    const { call } = await connectMcp(server);
+    const pending = async () =>
+      (await server.send("GET", "/tasks")).body.data.map(
+        ({ content }: { content: string }) => content,
+      );
+    const run = async (input: Record<string, unknown>) => {
+      await call("start_pomodoro", input);
+      await call("finish_pomodoro");
+      return pending();
+    };
+    expect(await run({})).toEqual([]);
+    expect(await run({ task: "Revisar café" })).toEqual(["Revisar café"]);
+    expect(await run({ task: " REVISAR CAFE " })).toEqual(["Revisar café"]);
+    // It was done, so this is a new one.
+    await server.send("POST", "/tasks/1/done");
+    expect(await run({ task: "Revisar café" })).toEqual(["Revisar café"]);
+    expect((await server.send("GET", "/tasks?status=done")).body.data).toHaveLength(1);
+  });
+
+  it("shows the AI the tasks, but only the user can change them", async () => {
+    const server = await startTestServer();
+    const { call, toolNames } = await connectMcp(server);
+    await server.send("POST", "/tasks", { body: { content: "Mine" } });
+    const before = (await server.send("GET", "/tasks")).body.data;
+    for (const name of ["add_task", "update_task", "mark_task_done", "delete_task"]) {
+      await expect(call(name, { id: 1, content: "Changed" })).rejects.toThrow("not found");
+    }
+    expect((await toolNames()).join(" ")).not.toContain("task");
+    expect((await server.send("GET", "/tasks")).body.data).toEqual(before);
+  });
+
+  it("day_summary gives up to 20 tasks of each kind, and the totals", async () => {
+    const server = await startTestServer();
+    const { call } = await connectMcp(server);
+    for (let id = 1; id <= 42; id++) {
+      await server.send("POST", "/tasks", { body: { content: `Task ${id}` } });
+      if (id <= 21) await server.send("POST", `/tasks/${id}/done`);
+    }
+    const summary = await call("day_summary");
+    expect(summary).toMatchObject({ totalTasksDone: 21, totalTasksPending: 21 });
+    const names = [summary.tasksDone, summary.tasksPending].map((tasks) =>
+      tasks.map(({ content }: { content: string }) => content),
+    );
+    expect(names.map(({ length }) => length)).toEqual([20, 20]);
+    expect(names[1][0]).toBe("Task 42");
+    expect((await server.send("GET", "/summary")).body.data.tasksDone).toHaveLength(21);
+  });
+
   it("tell the AI which routines exist, and that a routine is in progress", async () => {
     const { call, toolNames } = await connectMcp(await startTestServer());
     await expect(call("start_pomodoro", { task: "A", routine: "Leer" })).rejects.toThrow(
@@ -200,7 +251,11 @@ describe("tools", () => {
       timeZone: "America/Bogota",
       totalNotes: 1,
       notes: [{ content: "Monday note" }],
-      pomodoros: [{ task: "Focus" }],
+      pomodoros: [{ routine: "free" }],
+      totalTasksDone: 0,
+      tasksDone: [],
+      totalTasksPending: 1,
+      tasksPending: [{ content: "Focus" }],
       work: {
         worked: { normalMs: 8 * 3_600_000, updateMs: 0 },
         overtime: { normalMs: 3_600_000, updateMs: 0 },

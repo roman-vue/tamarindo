@@ -46,7 +46,7 @@ function setup() {
     get routines() {
       return app.routines;
     },
-    start: (routine = "Programar") => app.pomodoros.start({ task: "Focus", routine }),
+    start: (routine = "Programar") => app.pomodoros.start({ routine }),
     pass: (minutes: number) => {
       time += minutes * 60_000;
     },
@@ -135,7 +135,6 @@ describe("time", () => {
     pass(2);
     expect(pomodoros.currentRoutine()).toEqual({
       name: "Programar",
-      task: "Focus",
       round: 1,
       step: "short_break",
       rounds: 4,
@@ -170,7 +169,7 @@ describe("finishing only the focus", () => {
     expect(position()).toBe("focus 2 waiting");
     expect(pomodoros.current()).toBeNull();
     expect(next()).toBe("focus 2");
-    expect(pomodoros.current()?.task).toBe("Focus");
+    expect(pomodoros.current()?.routine).toBe("Sprint");
   });
 });
 

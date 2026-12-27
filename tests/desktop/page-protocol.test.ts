@@ -70,6 +70,7 @@ it("never writes HTML from a script", () => {
     "bubble.ts",
     "schedule-form.ts",
     "notes-view.ts",
+    "tasks-view.ts",
     "routines-view.ts",
     "history-view.ts",
     "retention-view.ts",

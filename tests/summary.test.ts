@@ -3,9 +3,11 @@ import { ValidationError } from "../src/core/errors.ts";
 import { createNotesService } from "../src/core/notes.ts";
 import { createPomodorosService } from "../src/core/pomodoros.ts";
 import { createSummaryService } from "../src/core/summary.ts";
+import { createTasksService } from "../src/core/tasks.ts";
 import { createWorkdayService, type WorkSessionKind } from "../src/core/workday.ts";
 import { createNotesRepository } from "../src/db/notes-repository.ts";
 import { createPomodorosRepository } from "../src/db/pomodoros-repository.ts";
+import { createTasksRepository } from "../src/db/tasks-repository.ts";
 import { createWorkdayRepository } from "../src/db/workday-repository.ts";
 import { createTempDatabase } from "./helpers/temp-database.ts";
 
@@ -27,7 +29,8 @@ function setup({ tracking = true } = {}) {
   const notes = createNotesService(createNotesRepository(db), clock);
   const pomodoros = createPomodorosService(createPomodorosRepository(db), clock);
   const workday = createWorkdayService(createWorkdayRepository(db), TIME_ZONE, clock);
-  const summary = createSummaryService(notes, pomodoros, workday, TIME_ZONE, clock);
+  const tasks = createTasksService(createTasksRepository(db), clock);
+  const summary = createSummaryService(notes, pomodoros, workday, tasks, TIME_ZONE, clock);
   if (tracking) workday.enable(WEEK);
 
   const at = (local: string) => {
@@ -37,6 +40,7 @@ function setup({ tracking = true } = {}) {
     notes,
     pomodoros,
     workday,
+    tasks,
     summary,
     at,
     work: (start: string, end: string, kind: WorkSessionKind = "normal") => {
@@ -93,23 +97,44 @@ it("leaves archived notes out", () => {
 
 it("counts finished pomodoros on the day they ended", () => {
   const { pomodoros, summary, at } = setup();
-  const start = (time: string, task: string) => {
+  // The minutes tell them apart.
+  const start = (time: string, plannedMinutes: number) => {
     at(time);
-    pomodoros.start({ task });
+    pomodoros.start({ plannedMinutes });
   };
-  start("2026-12-21T09:00", "Morning");
+  start("2026-12-21T09:00", 1);
   at("2026-12-21T09:25");
   pomodoros.finish();
-  start("2026-12-21T10:00", "Cancelled");
+  start("2026-12-21T10:00", 2);
   pomodoros.cancel();
-  start("2026-12-21T23:50", "Midnight");
+  start("2026-12-21T23:50", 3);
   at("2026-12-22T00:15");
   pomodoros.finish();
-  start("2026-12-22T09:00", "Active");
+  start("2026-12-22T09:00", 4);
 
-  const tasksOf = (date: string) => summary.ofDay(date).pomodoros.map(({ task }) => task);
-  expect(tasksOf(MONDAY)).toEqual(["Morning"]);
-  expect(tasksOf(TUESDAY)).toEqual(["Midnight"]);
+  const minutesOf = (date: string) =>
+    summary.ofDay(date).pomodoros.map(({ plannedMinutes }) => plannedMinutes);
+  expect(minutesOf(MONDAY)).toEqual([1]);
+  expect(minutesOf(TUESDAY)).toEqual([3]);
+});
+
+it("has the tasks done that day, and the ones that were already there and still wait", () => {
+  const { tasks, summary, at } = setup();
+  at("2026-12-20T10:00");
+  const old = tasks.add("Old");
+  tasks.add("Waiting");
+  at("2026-12-21T23:30");
+  tasks.markDone(old.id);
+  tasks.add("Late");
+  at("2026-12-22T09:00");
+  tasks.add("Tuesday");
+  const tasksOf = (date: string) => {
+    const { tasksDone, tasksPending } = summary.ofDay(date);
+    return [tasksDone, tasksPending].map((list) => list.map(({ content }) => content));
+  };
+  expect(tasksOf(SUNDAY)).toEqual([[], ["Waiting"]]);
+  expect(tasksOf(MONDAY)).toEqual([["Old"], ["Late", "Waiting"]]);
+  expect(tasksOf(TUESDAY)).toEqual([[], ["Tuesday", "Late", "Waiting"]]);
 });
 
 describe("work", () => {

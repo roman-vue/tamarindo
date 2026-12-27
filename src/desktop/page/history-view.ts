@@ -1,7 +1,15 @@
 import type { HistoryDay, HistoryPomodoro, HistorySession, HistoryWeek } from "../../core/history.ts";
+import type { Task } from "../../core/tasks.ts";
 import type { ExportRange, PanelBridge, PanelTexts, Result } from "../panel-contract.ts";
 import { toLocalInput } from "./format.ts";
-import { describeDate, describePomodoros, describeTotals, describeWeek } from "./history-text.ts";
+import {
+  describeDate,
+  describeDone,
+  describePomodoros,
+  describeTotals,
+  describeWeek,
+} from "./history-text.ts";
+import { describeRoutineName, describeTask } from "./task-text.ts";
 
 export interface HistoryViewOptions {
   elements: {
@@ -80,8 +88,10 @@ export function createHistoryView(options: HistoryViewOptions) {
     title.textContent = describeWeek(read.from, read.to, locale);
     previous.disabled = read.previous === null;
     next.disabled = read.next === null;
+    const done = read.days.reduce((sum, day) => sum + day.tasks.length, 0);
     totals.replaceChildren(
       ...describeTotals(read.totals, texts).map((line) => createText("li", line)),
+      ...(done > 0 ? [createText("li", describeDone(done, texts))] : []),
     );
     days.replaceChildren(...read.days.map(createDay));
     empty.hidden = read.days.length > 0;
@@ -101,11 +111,17 @@ export function createHistoryView(options: HistoryViewOptions) {
     if (day.totals.pomodoros > 0) {
       summary.append(` · ${describePomodoros(day.totals, texts)}`);
     }
+    if (day.tasks.length > 0) summary.append(` · ${describeDone(day.tasks.length, texts)}`);
     for (const line of describeTotals({ ...day.totals, pomodoros: 0 }, texts)) {
       summary.append(createText("span", line, "day-time"));
     }
     const list = document.createElement("ul");
-    list.append(...day.sessions.map(createSession), ...day.pomodoros.map(createPomodoro));
+    // The tasks go first: they are what the user did.
+    list.append(
+      ...day.tasks.map(createTask),
+      ...day.sessions.map(createSession),
+      ...day.pomodoros.map(createPomodoro),
+    );
     box.append(summary, list);
     return box;
   }
@@ -149,10 +165,17 @@ export function createHistoryView(options: HistoryViewOptions) {
     return item;
   }
 
-  function createPomodoro({ startedAt, endedAt, task }: HistoryPomodoro): HTMLLIElement {
+  function createPomodoro({ startedAt, endedAt, routine }: HistoryPomodoro): HTMLLIElement {
     const item = document.createElement("li");
-    const text = createText("span", `${timeOf(startedAt)}–${timeOf(endedAt)} ${task}`, "what");
-    text.title = task;
+    const name = describeRoutineName(routine, texts);
+    item.append(createText("span", `${timeOf(startedAt)}–${timeOf(endedAt)} ${name}`, "what"));
+    return item;
+  }
+
+  function createTask(task: Task): HTMLLIElement {
+    const item = document.createElement("li");
+    const text = createText("span", `✓ ${timeOf(task.doneAt!)} ${task.content}`, "what");
+    text.title = [task.content, ...describeTask(task, locale, texts)].join("\n");
     item.append(text);
     return item;
   }

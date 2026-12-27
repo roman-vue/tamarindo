@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { describeExpired, describeTotals, describeWeek } from "../../src/desktop/page/history-text.ts";
+import { describeDone, describeExpired, describeTotals, describeWeek } from "../../src/desktop/page/history-text.ts";
 import { messagesFor } from "../../src/desktop/messages.ts";
 
 const HOUR_MS = 3_600_000;
@@ -30,13 +30,26 @@ it("leaves out what is empty, and knows one from many", () => {
 });
 
 it("says how many of the old pomodoros were cancelled", () => {
-  const expired = { from: "2026-01-01", before: "2026-10-26", sessions: 12, pomodoros: 50 };
+  const expired = {
+    from: "2026-01-01",
+    before: "2026-10-26",
+    sessions: 12,
+    pomodoros: 50,
+    tasks: 8,
+  };
   expect(describeExpired({ ...expired, cancelled: 2 }, texts)).toBe(
-    "Jornadas: 12 · Pomodoros: 50 (2 cancelados)",
+    "Jornadas: 12 · Pomodoros: 50 (2 cancelados) · Tareas hechas: 8",
   );
   expect(describeExpired({ ...expired, cancelled: 0 }, texts)).toBe(
-    "Jornadas: 12 · Pomodoros: 50",
+    "Jornadas: 12 · Pomodoros: 50 · Tareas hechas: 8",
   );
+});
+
+it("counts the done tasks", () => {
+  expect([1, 2].map((count) => describeDone(count, texts))).toEqual([
+    "1 tarea hecha",
+    "2 tareas hechas",
+  ]);
 });
 
 // The dates are local: another time zone must not move them.

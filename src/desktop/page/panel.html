@@ -171,7 +171,7 @@
           <h2 data-text="notesTitle"></h2>
           <button id="notes-back" class="small" data-text="back"></button>
         </div>
-        <div id="note-tabs" class="row" role="group" data-label="notesTitle">
+        <div id="note-tabs" class="row tabs" role="group" data-label="notesTitle">
           <button data-status="pending" data-text="pending"></button>
           <button data-status="done" data-text="doneNotes"></button>
           <button data-status="archived" data-text="archived"></button>
@@ -184,8 +184,8 @@
           data-placeholder="searchPlaceholder"
           data-label="searchPlaceholder"
         />
-        <div id="all-notes-box">
-          <ul id="all-notes"></ul>
+        <div class="full-box">
+          <ul id="all-notes" class="full-list"></ul>
           <p id="no-listed-notes" class="quiet" hidden></p>
         </div>
       </main>
@@ -228,65 +228,50 @@
         </form>
       </main>
 
-      <main id="view-main" hidden>
-        <section>
-          <div class="row title">
-            <h2 data-text="noteTitle"></h2>
-            <button id="open-notes" class="small" data-text="allNotes"></button>
-          </div>
-          <form id="note-form">
-            <input
-              id="note"
-              type="text"
-              maxlength="10000"
-              autocomplete="off"
-              data-placeholder="notePlaceholder"
-              data-label="noteTitle"
-            />
-          </form>
-          <input
-            id="search"
-            type="search"
-            maxlength="200"
-            autocomplete="off"
-            data-placeholder="searchPlaceholder"
-            data-label="searchPlaceholder"
-          />
-          <ul id="notes"></ul>
-          <p id="no-notes" class="quiet" hidden></p>
-        </section>
+      <main id="view-tasks" hidden>
+        <div class="row title">
+          <h2 data-text="tasksTitle"></h2>
+          <button id="tasks-back" class="small" data-text="back"></button>
+        </div>
+        <div id="task-tabs" class="row tabs" role="group" data-label="tasksTitle">
+          <button data-status="pending" data-text="pending"></button>
+          <button data-status="done" data-text="doneNotes"></button>
+        </div>
+        <div class="full-box">
+          <ul id="all-tasks" class="full-list"></ul>
+          <p id="no-listed-tasks" class="quiet" data-text="noTasks" hidden></p>
+        </div>
+      </main>
 
-        <section>
-          <div class="row title">
-            <h2 data-text="pomodoroTitle"></h2>
-            <button id="open-routines" class="small" data-text="routinesTitle"></button>
-          </div>
-          <form id="pomodoro-form" novalidate>
+      <main id="view-main" hidden>
+        <section id="pomodoro">
+          <div id="pomodoro-start">
             <div class="row">
-              <select id="routine" data-label="routinesTitle"></select>
-              <span id="free-minutes" class="row">
+              <button id="start-main" class="primary"></button>
+              <button
+                id="open-others"
+                aria-expanded="false"
+                aria-controls="others"
+                data-text="otherPomodoro"
+              ></button>
+            </div>
+            <div id="others" hidden>
+              <div id="other-routines"></div>
+              <form id="free-form" class="row" novalidate>
+                <span id="free-name" data-text="freePomodoro"></span>
                 <input id="minutes" type="number" min="1" max="180" value="25" data-label="minutes" />
                 <span data-text="minutes"></span>
-              </span>
+                <button data-text="start"></button>
+              </form>
+              <button id="open-routines" data-text="editRoutines"></button>
             </div>
-            <div class="row">
-              <input
-                id="task"
-                type="text"
-                maxlength="200"
-                autocomplete="off"
-                data-placeholder="taskPlaceholder"
-                data-label="taskPlaceholder"
-              />
-              <button class="primary" data-text="start"></button>
-            </div>
-          </form>
+          </div>
           <div id="pomodoro-active" hidden>
-            <p id="step-title" hidden></p>
             <p class="focus">
-              <span id="active-task"></span>
+              <strong id="step-title"></strong>
               <strong id="time-left" role="timer" data-label="timeLeft"></strong>
             </p>
+            <p id="step-detail" class="quiet" hidden></p>
             <p id="time-up" role="status" hidden></p>
             <div class="row wrap">
               <button id="next-step" class="primary" hidden></button>
@@ -297,27 +282,60 @@
           </div>
         </section>
 
-        <section id="workday" hidden>
-          <h2 data-text="workdayTitle"></h2>
-          <p class="overtime">
-            <span data-text="weekOvertime"></span>
-            <strong id="overtime"></strong>
-          </p>
-          <p id="overtime-note" class="quiet" hidden></p>
-          <p id="work-since" class="quiet" hidden></p>
-          <button id="start-work" class="primary" data-text="startWork"></button>
-          <button id="finish-work" class="primary" data-text="finishWork" hidden></button>
-          <div id="ask-update" hidden>
-            <p data-text="askUpdate"></p>
-            <div class="row">
-              <button id="update-yes" class="primary" data-text="yes"></button>
-              <button id="update-no" data-text="no"></button>
-              <button id="update-back" data-text="back"></button>
-            </div>
+        <section>
+          <div class="row title">
+            <h2 data-text="tasksTitle"></h2>
+            <button id="open-tasks" class="small" data-text="allTasks"></button>
           </div>
+          <ul id="tasks" hidden></ul>
+          <form id="task-form" class="row">
+            <input
+              id="new-task"
+              type="text"
+              maxlength="200"
+              autocomplete="off"
+              data-placeholder="taskPlaceholder"
+              data-label="taskPlaceholder"
+            />
+            <button data-text="add"></button>
+          </form>
         </section>
 
         <section>
+          <div class="row title">
+            <h2 data-text="noteTitle"></h2>
+            <button id="open-notes" class="small" data-text="allNotes"></button>
+          </div>
+          <form id="note-form" class="row">
+            <input
+              id="note"
+              type="text"
+              maxlength="10000"
+              autocomplete="off"
+              data-placeholder="notePlaceholder"
+              data-label="noteTitle"
+            />
+            <button data-text="save"></button>
+          </form>
+        </section>
+
+        <section>
+          <div id="workday" hidden>
+            <div class="row title">
+              <h2 id="work-title"></h2>
+              <button id="start-work" class="small" data-text="startShort" data-label="startWork"></button>
+              <button id="finish-work" class="small" data-text="finish" data-label="finishWork" hidden></button>
+            </div>
+            <p id="overtime" hidden></p>
+            <div id="ask-update" hidden>
+              <p data-text="askUpdate"></p>
+              <div class="row">
+                <button id="update-yes" class="primary" data-text="yes"></button>
+                <button id="update-no" data-text="no"></button>
+                <button id="update-back" data-text="back"></button>
+              </div>
+            </div>
+          </div>
           <button id="open-history" data-text="historyTitle"></button>
         </section>
       </main>

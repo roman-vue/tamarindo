@@ -3,9 +3,9 @@ import type { RoutineInput } from "../../core/routines.ts";
 import type { PanelTexts } from "../panel-contract.ts";
 
 export interface StepView {
-  /** Like "Focus, round 2 of 4 · Coding". */
+  /** Like "Focus 2 of 4 · Coding". */
   title: string;
-  /** The task in a focus, and what comes next in a break. */
+  /** What comes next in a break. */
   detail: string;
   /** Only when the time is over. */
   notice: string;
@@ -37,8 +37,8 @@ export function describeStep(
   else if (isOver) button = next ? startLabel(next, texts) : texts.endRoutine;
 
   return {
-    title: `${name[step]}, ${fill(texts.roundOf, { round, rounds })} · ${routine.name}`,
-    detail: isFocus ? routine.task : nextRound,
+    title: `${name[step]} ${fill(texts.roundOf, { round, rounds })} · ${routine.name}`,
+    detail: isFocus ? "" : nextRound,
     notice,
     next: button,
     canFinish: isFocus && !waiting && !isOver,

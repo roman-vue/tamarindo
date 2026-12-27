@@ -244,16 +244,17 @@ async function start(config: Config): Promise<void> {
       ]);
 
     const saveCsv = createCsvSaver({
-      choosePath: async (name) => {
+      chooseFolder: async () => {
         const choice = {
-          defaultPath: join(app.getPath("documents"), name),
-          filters: [{ name: "CSV", extensions: ["csv"] }],
+          title: messages.panel.chooseFile,
+          defaultPath: app.getPath("documents"),
+          properties: ["openDirectory" as const, "createDirectory" as const],
         };
         const parent = panelWindow.window();
-        const { canceled, filePath } = await (parent
-          ? dialog.showSaveDialog(parent, choice)
-          : dialog.showSaveDialog(choice));
-        return canceled || !filePath ? null : filePath;
+        const { canceled, filePaths } = await (parent
+          ? dialog.showOpenDialog(parent, choice)
+          : dialog.showOpenDialog(choice));
+        return canceled ? null : (filePaths[0] ?? null);
       },
       askReplace: async (name) => {
         const { message, replace, cancel } = messages.fileExists;

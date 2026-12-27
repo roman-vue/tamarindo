@@ -10,6 +10,10 @@ export function createPomodorosRoutes(pomodoros: PomodorosService): Router {
     sendData(res, pomodoros.start(startPomodoroBody.parse(req.body ?? {})), 201);
   });
 
+  router.get("/pomodoros/last-routine", (_req, res) => {
+    sendData(res, pomodoros.lastRoutineName());
+  });
+
   router.post("/pomodoros/current/finish", (_req, res) => {
     sendData(res, pomodoros.finish());
   });

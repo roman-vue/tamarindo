@@ -22,6 +22,7 @@ import {
 const SERVER_INFO = { name: "tamarindo", version: "0.1.0" };
 // Keeps the answers short for the AI. The HTTP API has no limit.
 const MAX_NOTES = 20;
+const MAX_TASKS = 20;
 
 const READS = { readOnlyHint: true, openWorldHint: false };
 const WRITES = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
@@ -57,7 +58,8 @@ function createToolServer(options: McpOptions): McpServer {
       "Tamarindo keeps the user's notes, pomodoros and work time. " +
       `Timestamps are in UTC and days are local dates in ${timeZone}. ` +
       "Fields ending in Ms are milliseconds. " +
-      "Work and pomodoros before historyDeletedBefore were deleted: they are unknown, not zero.",
+      "A task is what the user does, and a note is something to remember. " +
+      "Work, pomodoros and done tasks before historyDeletedBefore were deleted: they are unknown, not zero.",
   });
 
   // Without it, the AI would say "no overtime" about a week that is gone.
@@ -108,8 +110,8 @@ function createToolServer(options: McpOptions): McpServer {
   server.registerTool(
     "start_pomodoro",
     {
-      description: 
-        "Start a pomodoro for one task, or the first round of a saved routine. " +
+      description:
+        "Start a pomodoro, or the first round of a saved routine. The task is optional. " +
         "Fails if another one, or a routine, is active.",
       inputSchema: startPomodoroBody,
       annotations: WRITES,
@@ -120,7 +122,7 @@ function createToolServer(options: McpOptions): McpServer {
   server.registerTool(
     "finish_pomodoro",
     {
-      description: 
+      description:
         "Finish the active pomodoro. Fails if there is none. " +
         "In a routine it finishes only the current focus: the user starts the break.",
       inputSchema: noInput,
@@ -132,7 +134,7 @@ function createToolServer(options: McpOptions): McpServer {
   server.registerTool(
     "current_state",
     {
-      description: 
+      description:
         "Get the active pomodoro, the step of its routine, the work session and Tamarindo's mood.",
       inputSchema: noInput,
       annotations: READS,
@@ -144,16 +146,24 @@ function createToolServer(options: McpOptions): McpServer {
     "day_summary",
     {
       description:
-        "Get the data of one day, to write a summary: notes, finished pomodoros and work time. " +
-        `Returns up to ${MAX_NOTES} notes, newest first, and totalNotes with all of that day. ` +
-        "work is null when workday tracking is off.",
+        "Get one day, to write a summary: notes, pomodoros, work, tasks done that day and " +
+        `tasks still pending. Up to ${MAX_NOTES} notes and ${MAX_TASKS} tasks of each kind: the ` +
+        "totals count all. work is null when workday tracking is off.",
       inputSchema: summaryQuery,
       annotations: READS,
     },
     ({ date }) =>
       answer(() => {
         const day = summary.ofDay(date);
-        return { ...day, ...limitNotes(day.notes), ...markDeleted(day.date) };
+        return {
+          ...day,
+          ...limitNotes(day.notes),
+          tasksDone: day.tasksDone.slice(0, MAX_TASKS),
+          totalTasksDone: day.tasksDone.length,
+          tasksPending: day.tasksPending.slice(0, MAX_TASKS),
+          totalTasksPending: day.tasksPending.length,
+          ...markDeleted(day.date),
+        };
       }),
   );
 

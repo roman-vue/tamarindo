@@ -12,6 +12,7 @@ import type {
 import type { CurrentRoutine, SeenStep } from "../core/rounds.ts";
 import type { Routine, RoutineInput } from "../core/routines.ts";
 import type { CurrentState } from "../core/state.ts";
+import type { Task, TaskStatus } from "../core/tasks.ts";
 import type {
   CorrectWorkInput,
   DateRange,
@@ -108,6 +109,14 @@ export function createApiClient(port: number, token: string) {
     updateNote: (id: number, content: string) =>
       request<Note>("PATCH", `/notes/${id}`, { content }),
 
+    tasks: (status: TaskStatus) => request<Task[]>("GET", `/tasks?status=${status}`),
+    addTask: (content: string) => request<Task>("POST", "/tasks", { content }),
+    editTask: (id: number, content: string) => request<Task>("PATCH", `/tasks/${id}`, { content }),
+    deleteTask: (id: number) => request<null>("DELETE", `/tasks/${id}`),
+    markTaskDone: (id: number) => request<Task>("POST", `/tasks/${id}/done`),
+    markTaskPending: (id: number) => request<Task>("POST", `/tasks/${id}/undone`),
+
+    lastRoutine: () => request<string | null>("GET", "/pomodoros/last-routine"),
     startPomodoro: (input: StartPomodoroInput) =>
       request<unknown>("POST", "/pomodoros", input),
     finishPomodoro: () => request<unknown>("POST", "/pomodoros/current/finish"),

@@ -52,6 +52,12 @@ describe("changes", () => {
     await send("POST", "/pomodoros/current/next", { body: { ...step, step: "long_break" } });
     expect(changes()).toEqual(["break_started", "routine_finished"]);
 
+    await send("POST", "/tasks", { body: { content: "One" } });
+    await send("PATCH", "/tasks/1", { body: { content: "Two" } });
+    for (const action of ["done", "undone"]) await send("POST", `/tasks/1/${action}`);
+    await send("DELETE", "/tasks/1");
+    expect(changes()).toEqual(Array(5).fill("tasks"));
+
     await send("POST", "/settings/workday/decline");
     await send("POST", "/settings/workday/enable", { body: { schedule: [MONDAY] } });
     await send("PUT", "/schedule", { body: { schedule: [MONDAY] } });
@@ -64,7 +70,7 @@ describe("changes", () => {
 
   it("says nothing when it only reads or when a change fails", async () => {
     const { send, changes } = await setup();
-    for (const path of ["/state", "/notes", "/settings", "/summary"]) await send("GET", path);
+    for (const path of ["/state", "/notes", "/tasks", "/settings", "/summary"]) await send("GET", path);
     await send("POST", "/notes", { body: { content: " " } });
     await send("POST", "/pomodoros/current/finish");
     await send("POST", "/workday/start");
@@ -77,7 +83,7 @@ describe("changes", () => {
       onChange: () => seen.push(server.send("GET", "/state")),
     });
     await server.send("POST", "/pomodoros", { body: { task: "Focus" } });
-    expect(await seen[0]).toMatchObject({ body: { data: { pomodoro: { task: "Focus" } } } });
+    expect(await seen[0]).toMatchObject({ body: { data: { pomodoro: { routine: "free" } } } });
   });
 });
 

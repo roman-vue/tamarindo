@@ -7,6 +7,7 @@ import type { RetentionService } from "../core/retention.ts";
 import type { RoutinesService } from "../core/routines.ts";
 import type { StateService } from "../core/state.ts";
 import type { SummaryService } from "../core/summary.ts";
+import type { TasksService } from "../core/tasks.ts";
 import type { WorkdayService } from "../core/workday.ts";
 import { createErrorHandler, HttpError, routeNotFound } from "./errors.ts";
 import type { Logger } from "./logger.ts";
@@ -18,6 +19,7 @@ import { createNotesRoutes } from "./routes/notes.ts";
 import { createOverviewRoutes } from "./routes/overview.ts";
 import { createPomodorosRoutes } from "./routes/pomodoros.ts";
 import { createRoutinesRoutes } from "./routes/routines.ts";
+import { createTasksRoutes } from "./routes/tasks.ts";
 import { createWorkdayRoutes } from "./routes/workday.ts";
 import { checkHost, checkOrigin, requireToken } from "./security.ts";
 
@@ -25,6 +27,7 @@ const BODY_LIMIT_BYTES = 100 * 1024;
 
 export interface AppOptions {
   notes: NotesService;
+  tasks: TasksService;
   pomodoros: PomodorosService;
   routines: RoutinesService;
   workday: WorkdayService;
@@ -61,6 +64,7 @@ export function createApp(options: AppOptions): Express {
 
   // Mounted without a prefix, so the log always has the full route pattern.
   app.use(createNotesRoutes(options.notes));
+  app.use(createTasksRoutes(options.tasks));
   app.use(createPomodorosRoutes(options.pomodoros));
   app.use(createRoutinesRoutes(options.routines));
   app.use(createWorkdayRoutes(options.workday));

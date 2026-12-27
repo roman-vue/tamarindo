@@ -11,7 +11,10 @@ import {
   type SeenStep,
 } from "./rounds.ts";
 import type { RoutineInput } from "./routines.ts";
+import { normalizeTask } from "./tasks.ts";
 
+/** The name of a pomodoro without a routine. No routine can be called like this. */
+export const FREE_POMODORO = "free";
 export const DEFAULT_MINUTES = 25;
 export const MIN_MINUTES = 1;
 export const MAX_MINUTES = 180;
@@ -21,7 +24,8 @@ export type PomodoroStatus = "active" | "finished" | "cancelled";
 // All dates are UTC ISO 8601 strings.
 export interface Pomodoro {
   id: number;
-  task: string;
+  /** The name of its routine, or FREE_POMODORO. Null in old ones, which did not save it. */
+  routine: string | null;
   plannedMinutes: number;
   startedAt: string;
   endedAt: string | null;
@@ -33,7 +37,8 @@ export interface CurrentPomodoro extends Pomodoro {
 }
 
 export interface StartPomodoroInput {
-  task: string;
+  /** It is added to the pending tasks. */
+  task?: string;
   plannedMinutes?: number;
   /** The name of a routine. It brings its own minutes. */
   routine?: string;
@@ -56,6 +61,8 @@ export interface PomodorosRepository {
   lastFinishedBefore(date: string): string | null;
   firstFinishedFrom(date: string): string | null;
   findRoutine(): ActiveRoutine | null;
+  /** The name of the last routine that started, also if it was deleted. */
+  lastRoutineName(): string | null;
   /** Returns the started pomodoro, if there is one. */
   save(changes: PomodoroChanges): Pomodoro | null;
 }
@@ -67,14 +74,15 @@ export function createPomodorosService(
   clock: Clock = () => new Date(),
   onChange: OnChange = ignoreChanges,
   findRoutine: (name: string) => RoutineInput = noRoutines,
+  addTask: (content: string) => void = () => {},
 ) {
   function endPomodoro(pomodoro: Pomodoro, status: "finished" | "cancelled"): Pomodoro {
     return { ...pomodoro, status, endedAt: clock().toISOString() };
   }
 
-  function newPomodoro(task: string, plannedMinutes: number): Omit<Pomodoro, "id"> {
+  function newPomodoro(routine: string, plannedMinutes: number): Omit<Pomodoro, "id"> {
     const startedAt = clock().toISOString();
-    return { task, plannedMinutes, startedAt, endedAt: null, status: "active" };
+    return { routine, plannedMinutes, startedAt, endedAt: null, status: "active" };
   }
 
   /** Starts a step of the routine, or ends the routine when there are no more. */
@@ -83,7 +91,7 @@ export function createPomodorosService(
       repository.save({ ended, routine });
       onChange("routine_finished");
     } else if (routine.step === "focus") {
-      const started = newPomodoro(routine.task, routine.focusMinutes);
+      const started = newPomodoro(routine.name, routine.focusMinutes);
       repository.save({ ended, started, routine });
       onChange("pomodoro_started");
     } else {
@@ -112,13 +120,12 @@ export function createPomodorosService(
   function currentRoutine(): CurrentRoutine | null {
     const routine = repository.findRoutine();
     if (!routine) return null;
-    const { name, task, round, step, rounds } = routine;
+    const { name, round, step, rounds } = routine;
     const startedAt =
       step === "focus" ? (repository.findActive()?.startedAt ?? null) : routine.breakStartedAt;
     const plannedMinutes = minutesOf(routine);
     return {
       name,
-      task,
       round,
       step,
       rounds,
@@ -135,12 +142,12 @@ export function createPomodorosService(
 
   return {
     start(input: StartPomodoroInput): Pomodoro {
-      const task = normalizeTask(input.task);
+      const task = input.task === undefined ? null : normalizeTask(input.task);
       if (input.routine !== undefined && input.plannedMinutes !== undefined) {
         throw new ValidationError("Send a routine or the planned minutes, not both");
       }
       const routine =
-        input.routine === undefined ? null : beginRoutine(findRoutine(input.routine), task);
+        input.routine === undefined ? null : beginRoutine(findRoutine(input.routine));
       const plannedMinutes =
         routine?.focusMinutes ?? validateMinutes(input.plannedMinutes ?? DEFAULT_MINUTES);
       if (repository.findActive()) {
@@ -149,7 +156,10 @@ export function createPomodorosService(
       if (repository.findRoutine()) {
         throw new ConflictError("There is a routine in progress. The user must cancel it first");
       }
-      const pomodoro = repository.save({ started: newPomodoro(task, plannedMinutes), routine });
+      const started = newPomodoro(routine?.name ?? FREE_POMODORO, plannedMinutes);
+      const pomodoro = repository.save({ started, routine });
+      // After the pomodoro, so the task remembers where it was created.
+      if (task !== null) addTask(task);
       onChange("pomodoro_started");
       return pomodoro!;
     },
@@ -209,6 +219,8 @@ export function createPomodorosService(
     /** Only reads: a break whose time ran out goes on until the user starts the next step. */
     currentRoutine,
 
+    lastRoutineName: () => repository.lastRoutineName(),
+
     lastFinished(): Pomodoro | null {
       return repository.findLastFinished();
     },
@@ -223,7 +235,7 @@ export function createPomodorosService(
   };
 }
 
-function beginRoutine(routine: RoutineInput, task: string): ActiveRoutine {
+function beginRoutine(routine: RoutineInput): ActiveRoutine {
   const { name, focusMinutes, shortBreakMinutes, longBreakMinutes, rounds } = routine;
   return {
     name,
@@ -231,7 +243,6 @@ function beginRoutine(routine: RoutineInput, task: string): ActiveRoutine {
     shortBreakMinutes,
     longBreakMinutes,
     rounds,
-    task,
     round: 1,
     step: "focus",
     breakStartedAt: null,
@@ -240,12 +251,6 @@ function beginRoutine(routine: RoutineInput, task: string): ActiveRoutine {
 
 function noRoutines(): never {
   throw new NotFoundError("There are no routines");
-}
-
-function normalizeTask(task: string): string {
-  const trimmed = task.trim();
-  if (trimmed === "") throw new ValidationError("Pomodoro task cannot be empty");
-  return trimmed;
 }
 
 function validateMinutes(minutes: number): number {

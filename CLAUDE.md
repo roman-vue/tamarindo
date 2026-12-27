@@ -20,9 +20,9 @@ Compañero de escritorio local: notas, pomodoro y registro de jornada. Un servid
 - Horas extra y ánimo se calculan; no se guardan.
 - Máximo un pomodoro y una jornada activos a la vez.
 - El servidor escucha solo en `127.0.0.1`, exige token y valida `Host` y `Origin`.
-- La IA no puede editar, marcar como hechas, archivar ni restaurar notas, ni cambiar la jornada. Tampoco corregir, borrar o exportar el historial, ni cambiar cuánto se conserva. Tampoco conectar o desconectar programas, ni cambiar el token.
+- La IA no puede editar, marcar como hechas, archivar ni restaurar notas, ni cambiar la jornada. Tampoco marcar, editar ni borrar tareas. Tampoco corregir, borrar o exportar el historial, ni cambiar cuánto se conserva. Tampoco conectar o desconectar programas, ni cambiar el token.
 - La configuración de otros programas de IA nunca se edita a mano: solo con su comando oficial, sin shell y después de un "sí". En los tests, siempre con configuración temporal.
-- El historial antiguo solo se borra después de un "sí" a lo que se mostró. Nunca notas, rutinas ni nada activo.
+- El historial antiguo solo se borra después de un "sí" a lo que se mostró. Nunca notas, tareas pendientes, rutinas ni nada activo.
 - Antes de actualizar una base existente se guarda una copia. Si la copia falla, no se actualiza.
 - No registrar teclas ni capturas. No escribir en los logs el contenido de las notas ni el token.
 - En los textos es "compañero", nunca "mascota".

@@ -1,5 +1,6 @@
 export type Change =
   | "notes"
+  | "tasks"
   | "pomodoro_started"
   | "pomodoro_finished"
   | "pomodoro_cancelled"

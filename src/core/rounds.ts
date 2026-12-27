@@ -13,7 +13,6 @@ export interface Position {
  * deleting that one never changes it.
  */
 export interface ActiveRoutine extends RoutineInput, Position {
-  task: string;
   /** Null outside a break, and while a break waits for the user. */
   breakStartedAt: string | null;
 }
@@ -25,7 +24,6 @@ export interface SeenStep extends Position {
 
 export interface CurrentRoutine extends SeenStep {
   name: string;
-  task: string;
   rounds: number;
   plannedMinutes: number;
   /** Null while the step waits for the user. */

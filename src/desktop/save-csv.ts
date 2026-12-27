@@ -1,10 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { rename, rm, writeFile } from "node:fs/promises";
-import { basename, dirname, extname, join } from "node:path";
+import { join } from "node:path";
 
 export interface CsvSaverOptions {
-  /** Null when the user cancels. */
-  choosePath(name: string): Promise<string | null>;
+  /** A folder and not a file: the dialog for a file may ask to replace it too. Null if cancelled. */
+  chooseFolder(): Promise<string | null>;
   askReplace(name: string): Promise<boolean>;
 }
 
@@ -12,17 +12,16 @@ export interface CsvSaverOptions {
 const PRIVATE = 0o600;
 
 /** Never replaces a file without asking. False when the user cancels. */
-export function createCsvSaver({ choosePath, askReplace }: CsvSaverOptions) {
+export function createCsvSaver({ chooseFolder, askReplace }: CsvSaverOptions) {
   return async (name: string, text: string): Promise<boolean> => {
-    const chosen = await choosePath(name);
-    if (chosen === null) return false;
-    const path = extname(chosen) === "" ? `${chosen}.csv` : chosen;
-    // The file itself decides, not the dialog: some do not ask, and the name may have changed.
+    const folder = await chooseFolder();
+    if (folder === null) return false;
+    const path = join(folder, name);
     if (await createFile(path, text)) return true;
-    if (!(await askReplace(basename(path)))) return false;
+    if (!(await askReplace(name))) return false;
 
     // The old file stays complete until the new one is.
-    const unfinished = join(dirname(path), `.${randomBytes(6).toString("hex")}.tmp`);
+    const unfinished = join(folder, `.${randomBytes(6).toString("hex")}.tmp`);
     try {
       await writeFile(unfinished, text, { flag: "wx", mode: PRIVATE });
       await rename(unfinished, path);

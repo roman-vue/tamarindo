@@ -4,18 +4,17 @@ import { expect, it, vi } from "vitest";
 import { createCsvSaver } from "../../src/desktop/save-csv.ts";
 import { createTempFolder } from "../helpers/test-server.ts";
 
-function setup({ replace = false, name = "hours.csv" as string | null } = {}) {
+function setup({ replace = false, chosen = "." as string | null } = {}) {
   const folder = createTempFolder();
   const askReplace = vi.fn(async () => replace);
-  const save = createCsvSaver({
-    choosePath: async () => (name === null ? null : join(folder, name)),
-    askReplace,
-  });
+  const chooseFolder = vi.fn(async () => (chosen === null ? null : join(folder, chosen)));
+  const save = createCsvSaver({ chooseFolder, askReplace });
   return {
     folder,
     askReplace,
-    save: () => save("suggested.csv", "new"),
-    read: (file = "hours.csv") => readFileSync(join(folder, file), "utf8"),
+    chooseFolder,
+    save: () => save("hours.csv", "new"),
+    read: () => readFileSync(join(folder, "hours.csv"), "utf8"),
   };
 }
 
@@ -37,29 +36,21 @@ it("keeps the old file when the user says no", async () => {
   expect(read()).toBe("old");
 });
 
-it("replaces it after a yes, and leaves nothing else", async () => {
-  const { folder, save, read } = setup({ replace: true });
+it("asks only once, replaces it after a yes and leaves nothing else", async () => {
+  const { folder, save, read, askReplace, chooseFolder } = setup({ replace: true });
   writeFileSync(join(folder, "hours.csv"), "old");
   expect(await save()).toBe(true);
   expect(read()).toBe("new");
   expect(readdirSync(folder)).toEqual(["hours.csv"]);
-});
-
-// The dialog asked about "hours", which did not exist.
-it("also asks when only the added extension makes it an old file", async () => {
-  const { folder, save, read, askReplace } = setup({ name: "hours" });
-  writeFileSync(join(folder, "hours.csv"), "old");
-  expect(await save()).toBe(false);
-  expect(askReplace).toHaveBeenCalledWith("hours.csv");
-  expect(read()).toBe("old");
+  expect([chooseFolder.mock.calls.length, askReplace.mock.calls.length]).toEqual([1, 1]);
 });
 
 it("writes nothing when the user cancels", async () => {
-  const { folder, save } = setup({ name: null });
+  const { folder, save } = setup({ chosen: null });
   expect(await save()).toBe(false);
   expect(readdirSync(folder)).toEqual([]);
 });
 
 it("fails when the folder is gone, so the user knows", async () => {
-  await expect(setup({ name: "missing/hours.csv" }).save()).rejects.toThrow("ENOENT");
+  await expect(setup({ chosen: "missing" }).save()).rejects.toThrow("ENOENT");
 });

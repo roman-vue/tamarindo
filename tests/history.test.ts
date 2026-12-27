@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { ExpiredError, NotFoundError, OverlapError, ValidationError } from "../src/core/errors.ts";
 import { createHistoryService } from "../src/core/history.ts";
 import { createPomodorosService } from "../src/core/pomodoros.ts";
+import { createTasksService } from "../src/core/tasks.ts";
 import { createWorkdayService, type WorkSessionKind } from "../src/core/workday.ts";
 import { createPomodorosRepository } from "../src/db/pomodoros-repository.ts";
+import { createTasksRepository } from "../src/db/tasks-repository.ts";
 import { createWorkdayRepository } from "../src/db/workday-repository.ts";
 import { createTempDatabase } from "./helpers/temp-database.ts";
 
@@ -28,6 +30,7 @@ function setup({ timeZone = "America/Bogota", now = "2026-12-27T12:00-05:00" } =
     undefined,
     () => deletesBefore,
   );
+  const tasks = createTasksService(createTasksRepository(db), clock);
   workday.enable(WEEK);
   /** Does something at another moment, and comes back. */
   const at = <T>(iso: string, action: () => T): T => {
@@ -40,7 +43,13 @@ function setup({ timeZone = "America/Bogota", now = "2026-12-27T12:00-05:00" } =
   return {
     workday,
     pomodoros,
-    history: createHistoryService(pomodoros, workday, timeZone, clock),
+    tasks,
+    history: createHistoryService(pomodoros, workday, tasks, timeZone, clock),
+    /** Adds a task and marks it as done at another moment. */
+    doTask: (content: string, created: string, done: string) => {
+      const { id } = at(created, () => tasks.add(content));
+      return at(done, () => tasks.markDone(id));
+    },
     setTime: (iso: string) => {
       time = new Date(iso);
     },
@@ -52,8 +61,8 @@ function setup({ timeZone = "America/Bogota", now = "2026-12-27T12:00-05:00" } =
       at(end, () => workday.finish());
       return id;
     },
-    focus: (start: string, end: string, plannedMinutes = 25, task = "Focus") => {
-      at(start, () => pomodoros.start({ task, plannedMinutes }));
+    focus: (start: string, end: string, plannedMinutes = 25) => {
+      at(start, () => pomodoros.start({ plannedMinutes }));
       at(end, () => pomodoros.finish());
     },
   };
@@ -117,10 +126,25 @@ describe("one week", () => {
 
   it("leaves out active and cancelled pomodoros", () => {
     const { history, pomodoros } = setup();
-    pomodoros.start({ task: "Cancelled" });
+    pomodoros.start({});
     pomodoros.cancel();
-    pomodoros.start({ task: "Active" });
+    pomodoros.start({});
     expect(history.week().days).toEqual([]);
+  });
+
+  it("shows a task on the local day it was done, not on the one it was created", () => {
+    const { history, tasks, doTask } = setup();
+    tasks.add("Pending");
+    const done = doTask("Late", "2026-12-21T09:00-05:00", "2026-12-22T23:30-05:00");
+    doTask("Earlier", "2026-12-22T08:00-05:00", "2026-12-22T09:00-05:00");
+    const { days, totals } = history.week();
+    expect(days.map(({ date }) => date)).toEqual(["2026-12-22"]);
+    expect(days[0]!.tasks.map(({ content }) => content)).toEqual(["Earlier", "Late"]);
+    expect(days[0]!.tasks[1]).toEqual(done);
+    // The time is already in the pomodoros and the sessions.
+    expect(totals).toEqual({
+      pomodoros: 0, focusMs: 0, workedMs: 0, normalOvertimeMs: 0, updateOvertimeMs: 0,
+    });
   });
 
   it("shows an active session until now", () => {
@@ -164,6 +188,14 @@ describe("one week", () => {
 });
 
 describe("moving between weeks", () => {
+  it("also finds a week where only a task was done", () => {
+    const { history, doTask } = setup();
+    doTask("Old", "2026-11-04T09:00-05:00", "2026-11-11T09:00-05:00");
+    expect(history.week().previous).toBe("2026-11-09");
+    doTask("New", "2026-11-04T09:00-05:00", "2026-12-09T09:00-05:00");
+    expect(history.week("2026-11-11").next).toBe("2026-12-07");
+  });
+
   it("jumps over the empty ones, and always comes back to the current one", () => {
     const { history, focus, work } = setup();
     focus("2026-11-04T09:00-05:00", "2026-11-04T09:25-05:00");

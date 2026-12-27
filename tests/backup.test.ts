@@ -76,10 +76,14 @@ describe("upgrading a version 2 database", () => {
     const newColumns: Record<string, object> = {
       notes: { done_at: null },
       work_sessions: { edited_at: null },
+      pomodoros: { routine: "free" },
     };
-    expect(after.rows).toEqual(
-      before.rows.map((rows, i) => rows.map((row) => ({ ...row, ...newColumns[TABLES[i]!] }))),
+    // The text of a pomodoro is a task since version 6.
+    const expected = before.rows.map((rows, i) =>
+      rows.map(({ task: _task, ...row }) => ({ ...row, ...newColumns[TABLES[i]!] })),
     );
+    expect(after.rows).toEqual(expected);
+    expect(db.prepare("SELECT content FROM tasks").all()).toEqual([{ content: "Active" }]);
 
     const service = createNotesService(createNotesRepository(db));
     expect(service.markDone(3).doneAt).not.toBeNull();

@@ -87,4 +87,90 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE work_sessions ADD COLUMN edited_at TEXT;
   `,
+  `
+  -- What was running when a task was created and when it was done. The routine is
+  -- a copy of its name, so it stays when the routine is deleted.
+  CREATE TABLE tasks (
+    id                 INTEGER PRIMARY KEY,
+    content            TEXT NOT NULL,
+    created_at         TEXT NOT NULL,
+    created_routine    TEXT,
+    created_session_id INTEGER REFERENCES work_sessions (id) ON DELETE SET NULL,
+    done_at            TEXT,
+    done_routine       TEXT,
+    done_session_id    INTEGER REFERENCES work_sessions (id) ON DELETE SET NULL,
+    CHECK (done_at IS NOT NULL OR (done_routine IS NULL AND done_session_id IS NULL))
+  ) STRICT;
+
+  -- The task of the old pomodoros. Rounds in a row with the same text, less than
+  -- 3 hours apart, were one task. It is done if one of them was finished, unless
+  -- it is still running.
+  WITH steps AS (
+    SELECT *, task IS lag(task) OVER in_time
+      AND unixepoch(started_at)
+        - unixepoch(coalesce(lag(ended_at) OVER in_time, started_at)) < 3 * 3600 AS goes_on
+    FROM pomodoros
+    WINDOW in_time AS (ORDER BY started_at, id)
+  ),
+  grouped AS (
+    SELECT *, sum(NOT goes_on) OVER (ORDER BY started_at, id) AS number FROM steps
+  ),
+  old_tasks AS (
+    SELECT
+      task,
+      min(started_at) AS created_at,
+      max(ended_at) FILTER (WHERE status = 'finished') AS finished_at,
+      max(status = 'active') OR (
+        number = (SELECT max(number) FROM grouped)
+        AND task IS (SELECT task FROM active_routine)
+      ) AS is_running
+    FROM grouped
+    GROUP BY number
+  )
+  INSERT INTO tasks (content, created_at, created_routine, done_at)
+  SELECT
+    task,
+    created_at,
+    CASE WHEN is_running THEN coalesce((SELECT name FROM active_routine), 'free') END,
+    CASE WHEN is_running THEN NULL ELSE finished_at END
+  FROM old_tasks
+  ORDER BY created_at;
+
+  -- The pomodoros of a routine that waits since long ago may be deleted already.
+  INSERT INTO tasks (content, created_at, created_routine)
+  SELECT task, coalesce(break_started_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')), name
+  FROM active_routine
+  WHERE NOT EXISTS (
+    SELECT 1 FROM tasks WHERE content = active_routine.task AND done_at IS NULL
+  );
+
+  -- The same task cancelled many times is only pending once.
+  DELETE FROM tasks WHERE done_at IS NULL AND EXISTS (
+    SELECT 1 FROM tasks AS other
+    WHERE other.content = tasks.content AND other.done_at IS NULL
+      AND (other.created_routine IS NOT NULL, other.id) > (tasks.created_routine IS NOT NULL, tasks.id)
+  );
+
+  UPDATE tasks SET
+    created_session_id = (
+      SELECT id FROM work_sessions
+      WHERE started_at <= tasks.created_at AND coalesce(ended_at, tasks.created_at) >= tasks.created_at
+      ORDER BY started_at DESC LIMIT 1
+    ),
+    done_session_id = (
+      SELECT id FROM work_sessions
+      WHERE started_at <= tasks.done_at AND coalesce(ended_at, tasks.done_at) >= tasks.done_at
+      ORDER BY started_at DESC LIMIT 1
+    );
+
+  -- The name of the routine, 'free', or NULL for the old ones, which did not save it.
+  ALTER TABLE pomodoros ADD COLUMN routine TEXT;
+  UPDATE pomodoros SET routine = coalesce((SELECT name FROM active_routine), 'free')
+  WHERE status = 'active';
+  ALTER TABLE pomodoros DROP COLUMN task;
+  ALTER TABLE active_routine DROP COLUMN task;
+
+  -- The yes of the user did not include any task, so the app asks again.
+  DELETE FROM settings WHERE key = 'retention_confirmed';
+  `,
 ];

@@ -4,7 +4,13 @@ const { contextBridge, ipcRenderer } = require("electron") as typeof import("ele
 // The main process checks every input, so here they are unknown.
 contextBridge.exposeInMainWorld("panel", {
   load: () => ipcRenderer.invoke("panel:load"),
-  findNotes: (text: unknown) => ipcRenderer.invoke("panel:find-notes", text),
+  loadTasks: (touched: unknown) => ipcRenderer.invoke("panel:load-tasks", touched),
+  listTasks: (status: unknown) => ipcRenderer.invoke("panel:list-tasks", status),
+  addTask: (content: unknown) => ipcRenderer.invoke("panel:add-task", content),
+  editTask: (input: unknown) => ipcRenderer.invoke("panel:edit-task", input),
+  deleteTask: (id: unknown) => ipcRenderer.invoke("panel:delete-task", id),
+  markTaskDone: (id: unknown) => ipcRenderer.invoke("panel:mark-task-done", id),
+  markTaskPending: (id: unknown) => ipcRenderer.invoke("panel:mark-task-pending", id),
   createNote: (content: unknown) => ipcRenderer.invoke("panel:create-note", content),
   archiveNote: (id: unknown) => ipcRenderer.invoke("panel:archive-note", id),
   listNotes: (input: unknown) => ipcRenderer.invoke("panel:list-notes", input),

@@ -5,8 +5,6 @@ const SEARCH_DELAY_MS = 150;
 // Written here because the page only takes types from the core.
 const NOTE_STATUSES: readonly NoteStatus[] = ["pending", "done", "archived"];
 
-type Control = HTMLButtonElement | HTMLInputElement;
-
 export interface NotesViewOptions {
   elements: {
     /** The buttons of the three lists, with their status in data-status. */
@@ -20,7 +18,7 @@ export interface NotesViewOptions {
   locale: string;
   texts: PanelTexts;
   /** Waits for an action and shows its error. Null if it failed. */
-  run(control: Control, action: Promise<Result>): Promise<unknown>;
+  run(control: HTMLButtonElement, action: Promise<Result>): Promise<unknown>;
   showMessage(text: string): void;
 }
 
@@ -102,13 +100,14 @@ export function createNotesView(options: NotesViewOptions) {
     }
     const edit = createButton("edit", texts.edit, note);
     edit.addEventListener("click", () => startEditing(note, item, body));
-    actions.append(edit, createAction("archive", texts.archive, panel.archiveNote));
-    item.append(createDoneBox(note, status === "done", (box) => act(box, item, setDone(box))), body);
+    // A button and not a box: a note is not a task.
+    const done =
+      status === "done"
+        ? createAction("done", texts.notDone, panel.markNotePending)
+        : createAction("done", texts.done, panel.markNoteDone);
+    actions.append(done, edit, createAction("archive", texts.archive, panel.archiveNote));
+    item.append(body);
     return item;
-
-    function setDone(box: HTMLInputElement): Promise<Result> {
-      return box.checked ? panel.markNoteDone(note.id) : panel.markNotePending(note.id);
-    }
 
     function createAction(name: string, label: string, action: (id: number) => Promise<Result>) {
       const button = createButton(name, label, note);
@@ -117,10 +116,10 @@ export function createNotesView(options: NotesViewOptions) {
     }
   }
 
-  async function act(control: Control, item: HTMLElement, action: Promise<Result>) {
+  async function act(control: HTMLButtonElement, item: HTMLElement, action: Promise<Result>) {
     const position = [...list.children].indexOf(item);
     const done = await run(control, action);
-    // Also after an error: the box must show what is saved.
+    // Also after an error: another client may have changed it.
     await refresh();
     if (done) focusControl(position, control.dataset["control"]);
   }
@@ -148,9 +147,7 @@ export function createNotesView(options: NotesViewOptions) {
 
     const position = [...list.children].indexOf(item);
     const rest = [tabs, back, search, ...list.children].filter((other) => other !== item);
-    const box = item.querySelector<HTMLInputElement>("input");
     for (const other of rest) (other as HTMLElement).inert = true;
-    if (box) box.disabled = true;
     body.replaceWith(editor);
     field.focus();
     // The window may close at any moment, so every change is kept.
@@ -183,20 +180,6 @@ export function createNotesView(options: NotesViewOptions) {
     button.textContent = label;
     if (note) button.setAttribute("aria-label", `${label}: ${note.content}`);
     return button;
-  }
-
-  function createDoneBox(
-    note: ListedNote,
-    checked: boolean,
-    onChange: (box: HTMLInputElement) => unknown,
-  ): HTMLInputElement {
-    const box = document.createElement("input");
-    box.type = "checkbox";
-    box.checked = checked;
-    box.dataset["control"] = "done";
-    box.setAttribute("aria-label", `${texts.done}: ${note.content}`);
-    box.addEventListener("change", () => void onChange(box));
-    return box;
   }
 
   return {

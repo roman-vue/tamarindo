@@ -44,6 +44,8 @@ const FILES: Record<string, { path: string; type: string }> = {
   "/notes-view.js": scriptFile("notes-view.js"),
   "/routine-text.js": scriptFile("routine-text.js"),
   "/routines-view.js": scriptFile("routines-view.js"),
+  "/task-text.js": scriptFile("task-text.js"),
+  "/tasks-view.js": scriptFile("tasks-view.js"),
   "/schedule-form.js": scriptFile("schedule-form.js"),
   "/bubble.html": pageFile("bubble.html", HTML),
   "/bubble.css": pageFile("bubble.css", CSS),

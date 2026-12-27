@@ -20,7 +20,7 @@ it("GET /state has the mood, the pomodoro and the workday", async () => {
   await send("POST", "/pomodoros", { body: { task: "Focus" } });
   expect((await send("GET", "/state")).body.data).toMatchObject({
     mood: "calm",
-    pomodoro: { task: "Focus", remainingSeconds: 1500 },
+    pomodoro: { routine: "free", remainingSeconds: 1500 },
     workday: { enabled: true, session: { kind: "normal", endedAt: null }, outsideSchedule: false },
   });
 
@@ -39,6 +39,8 @@ it("GET /summary uses today or the given date", async () => {
       timeZone: "America/Bogota",
       notes: [],
       pomodoros: [],
+      tasksDone: [],
+      tasksPending: [],
       work: null,
     },
   });

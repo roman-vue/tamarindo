@@ -18,17 +18,17 @@ function setup() {
     // Reads the table directly, because the service only exposes the active one.
     storedRows: () =>
       database.db
-        .prepare("SELECT task, status, ended_at FROM pomodoros ORDER BY id")
+        .prepare("SELECT routine, status, ended_at FROM pomodoros ORDER BY id")
         .all()
         .map((row) => ({ ...row })),
   };
 }
 
 describe("starting a pomodoro", () => {
-  it("trims the task and plans 25 minutes by default", () => {
+  it("needs nothing, and plans 25 minutes by default", () => {
     const { pomodoros } = setup();
-    expect(pomodoros.start({ task: "  Write tests \n" })).toMatchObject({
-      task: "Write tests",
+    expect(pomodoros.start({})).toMatchObject({
+      routine: "free",
       plannedMinutes: 25,
       endedAt: null,
       status: "active",
@@ -78,8 +78,8 @@ describe("only one active pomodoro", () => {
     const { pomodoros } = setup();
     pomodoros.start({ task: "First" });
     pomodoros[action]();
-    pomodoros.start({ task: "Second" });
-    expect(pomodoros.current()?.task).toBe("Second");
+    const second = pomodoros.start({ plannedMinutes: 10 });
+    expect(pomodoros.current()).toMatchObject(second);
   });
 });
 
@@ -94,7 +94,7 @@ describe("ending a pomodoro", () => {
 
     const endedAt = "2026-12-26T15:10:00.000Z";
     expect(pomodoros[action]()).toEqual({ ...started, status, endedAt });
-    expect(storedRows()).toEqual([{ task: "Focus", status, ended_at: endedAt }]);
+    expect(storedRows()).toEqual([{ routine: "free", status, ended_at: endedAt }]);
     expect(pomodoros.current()).toBeNull();
   });
 
@@ -111,7 +111,7 @@ describe("ending a pomodoro", () => {
     setTime("2026-12-26T16:00:00Z");
     expect(() => pomodoros.finish()).toThrow(NotFoundError);
     expect(storedRows()).toEqual([
-      { task: "Focus", status: "cancelled", ended_at: "2026-12-26T15:00:00.000Z" },
+      { routine: "free", status: "cancelled", ended_at: "2026-12-26T15:00:00.000Z" },
     ]);
   });
 });

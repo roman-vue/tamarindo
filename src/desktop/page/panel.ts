@@ -4,10 +4,10 @@ import type {
   EditDraft,
   PanelBridge,
   PanelData,
-  PanelNote,
   PanelTexts,
   PanelView,
   Result,
+  StartInput,
 } from "../panel-contract.ts";
 import { createAiView, type AiView } from "./ai-view.ts";
 import { createCountdown } from "./countdown.ts";
@@ -18,6 +18,8 @@ import { createRetentionView, type RetentionView } from "./retention-view.ts";
 import { describeRoutine, describeStep, type StepView } from "./routine-text.ts";
 import { createRoutinesView, type RoutinesView } from "./routines-view.ts";
 import { createScheduleForm, type ScheduleForm } from "./schedule-form.ts";
+import { describeRoutineName } from "./task-text.ts";
+import { createTasksView, type TasksView } from "./tasks-view.ts";
 
 declare global {
   interface Window {
@@ -25,14 +27,14 @@ declare global {
   }
 }
 
-type View = PanelView | "settings" | "notes" | "routines" | "history" | "ai";
+type View = PanelView | "settings" | "tasks" | "notes" | "routines" | "history" | "ai";
 
-const SEARCH_DELAY_MS = 150;
 const VIEWS: readonly View[] = [
   "welcome",
   "finish",
   "retention",
   "settings",
+  "tasks",
   "notes",
   "routines",
   "history",
@@ -42,39 +44,41 @@ const VIEWS: readonly View[] = [
 /** These stay open until the user leaves them. */
 const KEPT_OPEN: readonly (View | undefined)[] = [
   "settings",
+  "tasks",
   "notes",
   "routines",
   "history",
   "ai",
 ];
-const WIDE: readonly (View | undefined)[] = ["notes", "history", "ai"];
+const WIDE: readonly (View | undefined)[] = ["tasks", "notes", "history", "ai"];
 const FIRST_FIELD: Record<View, string> = {
   welcome: "welcome-no",
   finish: "finish-time",
   retention: "retention-later",
   settings: "track-workday",
+  tasks: "tasks-back",
   notes: "search-all",
   routines: "new-routine",
   history: "open-export",
   ai: "ai-back",
-  main: "note",
+  main: "new-task",
 };
+
+const DEFAULT_MINUTES = 25;
 
 const { panel } = window;
 let data: PanelData;
 let view: View | undefined;
 let scheduleForm: ScheduleForm;
+let tasksView: TasksView;
 let notesView: NotesView;
 let routinesView: RoutinesView;
 let historyView: HistoryView;
 let retentionView: RetentionView;
 let aiView: AiView;
 let unsavedEdit: EditDraft | null = null;
-let searchTimer: ReturnType<typeof setTimeout> | undefined;
-let lastSearch = 0;
 
 const note = element<HTMLInputElement>("note");
-const search = element<HTMLInputElement>("search");
 const countdown = createCountdown((seconds) => {
   element("time-left").textContent = formatCountdown(seconds);
   renderStep(seconds);
@@ -95,6 +99,21 @@ async function start(): Promise<void> {
       container: element("schedule-days"),
       locale: data.locale,
       labels: data.texts,
+    });
+    tasksView = createTasksView({
+      elements: {
+        short: element("tasks"),
+        all: element("open-tasks"),
+        tabs: element("task-tabs"),
+        back: element<HTMLButtonElement>("tasks-back"),
+        list: element("all-tasks"),
+        empty: element("no-listed-tasks"),
+      },
+      panel,
+      locale: data.locale,
+      texts: data.texts,
+      run,
+      showMessage,
     });
     notesView = createNotesView({
       elements: {
@@ -190,7 +209,7 @@ async function start(): Promise<void> {
     });
     note.value = data.draft;
     unsavedEdit = data.editDraft;
-    await showNotes();
+    await tasksView.refreshShort();
     render();
   }
   const content = element("content");
@@ -207,7 +226,8 @@ async function reload(): Promise<void> {
   const loaded = await panel.load();
   if (!loaded.ok) return showMessage(loaded.error);
   data = loaded.data;
-  await showNotes();
+  await tasksView.refreshShort();
+  if (view === "tasks") await tasksView.refresh();
   if (view === "notes") await notesView.refresh();
   if (view === "history") await historyView.refresh();
   render();
@@ -225,7 +245,7 @@ function render(): void {
     void notesView.resume(draft);
   }
   routinesView.write(data.routines);
-  renderRoutineChoice();
+  renderStart();
   renderPomodoro();
   renderWorkday();
 }
@@ -261,7 +281,7 @@ function show(next: View): void {
 function renderPomodoro(): void {
   const { pomodoro, routine } = data;
   const active = routine ?? pomodoro;
-  toggle("pomodoro-form", active === null);
+  toggle("pomodoro-start", active === null);
   toggle("pomodoro-active", active !== null);
   countdown.stop();
   if (!active) return;
@@ -279,8 +299,8 @@ function renderStep(remainingSeconds: number): void {
   const step: StepView = routine
     ? describeStep(routine, remainingSeconds, texts)
     : {
-        title: "",
-        detail: pomodoro?.task ?? "",
+        title: describeRoutineName(pomodoro?.routine ?? null, texts),
+        detail: "",
         notice: remainingSeconds === 0 ? texts.timeUp : "",
         next: null,
         canFinish: true,
@@ -289,7 +309,7 @@ function renderStep(remainingSeconds: number): void {
       };
   setText("step-title", step.title);
   element("step-title").classList.toggle("break", routine !== null && routine.step !== "focus");
-  element("active-task").textContent = step.detail;
+  setText("step-detail", step.detail);
   setText("time-up", step.notice);
   setText("next-step", step.next ?? "");
   const focused = document.activeElement as HTMLElement | null;
@@ -302,101 +322,78 @@ function renderStep(remainingSeconds: number): void {
 
 function focusStepButton(): void {
   const buttons = element("pomodoro-active").querySelectorAll<HTMLElement>("button");
-  ([...buttons].find((button) => !button.hidden) ?? element("task")).focus();
+  ([...buttons].find((button) => !button.hidden) ?? element("start-main")).focus();
 }
 
-function renderRoutineChoice(): void {
-  const choice = element<HTMLSelectElement>("routine");
-  const { routines, texts } = data;
-  const options = [
-    ...routines.map((routine) => {
-      const { rounds, focusMinutes, name } = routine;
-      const option = new Option(`${name} · ${rounds} × ${focusMinutes}`, String(routine.id));
-      option.title = describeRoutine(routine, texts);
-      return option;
-    }),
-    new Option(texts.freePomodoro, ""),
-  ];
-  const chosen = choice.options.length > 0 ? choice.value : options[0]!.value;
-  choice.replaceChildren(...options);
-  // The chosen one may have been deleted.
-  choice.value = options.some(({ value }) => value === chosen) ? chosen : options[0]!.value;
-  toggle("free-minutes", choice.value === "");
+/** One click for the last routine. The others are hidden until the user asks. */
+function renderStart(): void {
+  const { routines, mainRoutine, texts } = data;
+  const start = element<HTMLButtonElement>("start-main");
+  start.textContent = mainRoutine
+    ? `▶ ${mainRoutine.name} · ${mainRoutine.rounds} × ${mainRoutine.focusMinutes}`
+    : `▶ ${texts.freePomodoro} · ${DEFAULT_MINUTES} ${texts.minutes}`;
+  start.title = mainRoutine ? describeRoutine(mainRoutine, texts) : "";
+  element("other-routines").replaceChildren(
+    ...routines
+      .filter(({ id }) => id !== mainRoutine?.id)
+      .map((routine) => {
+        const button = document.createElement("button");
+        button.textContent = `${routine.name} · ${routine.rounds} × ${routine.focusMinutes}`;
+        button.title = describeRoutine(routine, texts);
+        button.addEventListener(
+          "click",
+          () => void startPomodoro(button, { routine: routine.name }),
+        );
+        return button;
+      }),
+  );
+}
+
+function mainInput(): StartInput {
+  const { mainRoutine } = data;
+  return mainRoutine ? { routine: mainRoutine.name } : { plannedMinutes: DEFAULT_MINUTES };
+}
+
+/** An empty number is NaN: zero gets the same clear error. */
+function freeMinutes(): number {
+  return element<HTMLInputElement>("minutes").valueAsNumber || 0;
+}
+
+function showOthers(visible: boolean): void {
+  toggle("others", visible);
+  element("open-others").setAttribute("aria-expanded", String(visible));
+}
+
+async function startPomodoro(button: HTMLButtonElement, input: StartInput): Promise<void> {
+  if (!(await run(button, panel.startPomodoro(input)))) return;
+  showOthers(false);
+  await reload();
+  focusStepButton();
 }
 
 function renderWorkday(): void {
   const { enabled, session, weekOvertime } = data.workday;
+  const { texts } = data;
   toggle("workday", enabled);
   if (session) toggle("ask-update", false);
   toggle("start-work", session === null && Boolean(element("ask-update").hidden));
   toggle("finish-work", session !== null);
-  toggle("work-since", session !== null);
 
+  let title = texts.workdayTitle;
   if (session) {
-    const { workingSince, updateSince } = data.texts;
     const time = new Date(session.startedAt).toLocaleTimeString(data.locale, {
       timeStyle: "short",
     });
-    const text = session.kind === "update" ? updateSince : workingSince;
-    element("work-since").textContent = `${text} ${time}`;
+    title = `${session.kind === "update" ? texts.updateSince : texts.workingSince} ${time}`;
   }
-  if (weekOvertime) {
-    const { amount, note } = describeOvertime(weekOvertime, data.texts);
-    element("overtime").textContent = amount;
-    element("overtime").parentElement!.classList.toggle("some", weekOvertime.totalMs >= 60_000);
-    element("overtime-note").textContent = note;
-    toggle("overtime-note", note !== "");
-  }
-}
-
-async function showNotes(): Promise<void> {
-  const id = ++lastSearch;
-  const found = await panel.findNotes(search.value);
-  if (id !== lastSearch) return;
-  if (!found.ok) return showMessage(found.error);
-  const focused = [...element("notes").children].findIndex((item) =>
-    item.contains(document.activeElement),
-  );
-  const onBox = document.activeElement instanceof HTMLInputElement;
-  element("notes").replaceChildren(...found.data.map(createNoteItem));
-  // The list may change while the keyboard is on it.
-  if (focused !== -1) focusNote(focused, onBox ? "input" : "button");
-  toggle("no-notes", found.data.length === 0);
-  element("no-notes").textContent =
-    search.value.trim() === "" ? data.texts.noNotes : data.texts.noMatches;
-}
-
-function focusNote(position: number, control: "input" | "button"): void {
-  const items = element("notes").children;
-  const item = items[position] ?? items[items.length - 1];
-  (item?.querySelector<HTMLElement>(control) ?? note).focus();
-}
-
-function createNoteItem({ id, content }: PanelNote): HTMLLIElement {
-  const item = document.createElement("li");
-  const text = document.createElement("span");
-  // Always as text: a note may come from an AI or from the clipboard.
-  text.textContent = content;
-  text.title = content;
-  const archive = document.createElement("button");
-  archive.textContent = data.texts.archive;
-  archive.setAttribute("aria-label", `${data.texts.archive}: ${content}`);
-  archive.addEventListener("click", () => void leaveList(archive, panel.archiveNote(id)));
-  const done = document.createElement("input");
-  done.type = "checkbox";
-  done.setAttribute("aria-label", `${data.texts.done}: ${content}`);
-  done.addEventListener("change", () => void leaveList(done, panel.markNoteDone(id)));
-  item.append(done, text, archive);
-  return item;
-
-  async function leaveList(
-    control: HTMLButtonElement | HTMLInputElement,
-    action: Promise<Result>,
-  ): Promise<void> {
-    const position = [...element("notes").children].indexOf(item);
-    const left = await run(control, action);
-    await showNotes();
-    if (left) focusNote(position, control === done ? "input" : "button");
+  element("work-title").textContent = title;
+  // Without overtime there is nothing to say.
+  const hasOvertime = weekOvertime !== null && weekOvertime.totalMs >= 60_000;
+  if (hasOvertime) {
+    const { amount, note } = describeOvertime(weekOvertime, texts);
+    setText("overtime", `${texts.weekOvertime}: ${amount}${note === "" ? "" : ` (${note})`}`);
+  } else {
+    setText("overtime", "");
   }
 }
 
@@ -404,7 +401,7 @@ function listen(): void {
   onClick("close", () => panel.close());
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
-    const views = [notesView, routinesView, historyView, retentionView, aiView];
+    const views = [tasksView, notesView, routinesView, historyView, retentionView, aiView];
     if (views.some((open) => open?.cancelEditing())) return;
     void leave();
   });
@@ -416,25 +413,23 @@ function listen(): void {
     note.value = "";
     showMessage(data.texts.noteSaved);
   });
-  search.addEventListener("input", () => {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => void showNotes(), SEARCH_DELAY_MS);
+  onSubmit("task-form", async (button) => {
+    const field = element<HTMLInputElement>("new-task");
+    if (field.value.trim() === "") return;
+    if (!(await run(button, panel.addTask(field.value)))) return;
+    field.value = "";
+    field.focus();
+    await tasksView.refreshShort();
   });
+  onClick("open-tasks", async () => {
+    await tasksView.open();
+    show("tasks");
+  });
+  onClick("tasks-back", () => show(data.view));
 
-  onSubmit("pomodoro-form", async (button) => {
-    const task = element<HTMLInputElement>("task");
-    const plannedMinutes = element<HTMLInputElement>("minutes").valueAsNumber;
-    const chosen = element<HTMLSelectElement>("routine").value;
-    const routine = data.routines.find(({ id }) => String(id) === chosen);
-    const input = routine
-      ? { task: task.value, routine: routine.name }
-      : // An empty number is NaN: zero gets the same clear error.
-        { task: task.value, plannedMinutes: plannedMinutes || 0 };
-    if (!(await run(button, panel.startPomodoro(input)))) return;
-    task.value = "";
-    await reload();
-    element("finish-pomodoro").focus();
-  });
+  onClick("start-main", (button) => startPomodoro(button, mainInput()));
+  onClick("open-others", () => showOthers(Boolean(element("others").hidden)));
+  onSubmit("free-form", (button) => startPomodoro(button, { plannedMinutes: freeMinutes() }));
   for (const [id, action] of [
     ["finish-pomodoro", panel.finishPomodoro],
     ["cancel-pomodoro", panel.cancelPomodoro],
@@ -459,9 +454,6 @@ function listen(): void {
       if (done) focusPomodoro();
     });
   }
-  element("routine").addEventListener("change", () => {
-    toggle("free-minutes", element<HTMLSelectElement>("routine").value === "");
-  });
   onClick("open-routines", () => show("routines"));
   onClick("routines-back", () => show(data.view));
 
@@ -551,7 +543,7 @@ async function startWork(button: HTMLButtonElement, kind: WorkSessionKind | null
 
 function focusPomodoro(): void {
   if (data.pomodoro || data.routine) focusStepButton();
-  else element("task").focus();
+  else element("start-main").focus();
 }
 
 /** Leaving the first question without an answer means no. */

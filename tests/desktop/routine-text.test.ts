@@ -8,7 +8,6 @@ const texts = messagesFor("es").panel;
 const FOCUS: Partial<CurrentRoutine> = {
   round: 2,
   step: "focus",
-  task: "Escribir tests",
   next: { round: 2, step: "short_break" },
 };
 const LONG: Partial<CurrentRoutine> = { round: 4, step: "long_break", next: null };
@@ -30,10 +29,10 @@ function show(changes: Partial<CurrentRoutine>, remainingSeconds: number) {
 }
 
 describe("a step of a routine", () => {
-  it("shows the focus with its round and its task", () => {
+  it("shows the focus with its round, in one line", () => {
     expect(show(FOCUS, 60)).toEqual({
-      title: "Foco, ronda 2 de 4 · Programar",
-      detail: "Escribir tests",
+      title: "Foco 2 de 4 · Programar",
+      detail: "",
       notice: "",
       buttons: ["Terminar", "Cancelar"],
     });
@@ -53,7 +52,7 @@ describe("a step of a routine", () => {
 
   it("shows the break and what comes next", () => {
     expect(show({}, 60)).toEqual({
-      title: "Descanso corto, ronda 1 de 4 · Programar",
+      title: "Descanso corto 1 de 4 · Programar",
       detail: "Sigue: ronda 2",
       notice: "",
       buttons: ["Saltar descanso", "Cancelar"],
