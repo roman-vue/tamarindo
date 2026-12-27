@@ -31,9 +31,13 @@ export interface WorkInput {
   now: Date;
 }
 
-interface WorkPart {
+/** The time of one session inside one local day. */
+export interface WorkPart {
   date: string;
-  kind: WorkSessionKind;
+  session: WorkSession;
+  /** Milliseconds since the Unix epoch. */
+  start: number;
+  end: number;
   workedMs: number;
   overtimeMs: number;
 }
@@ -48,9 +52,9 @@ export function calculateOvertime(input: WorkInput): OvertimeReport {
   const days = new Map<string, OvertimeDay>();
   const total: Overtime = { normalMs: 0, updateMs: 0 };
 
-  for (const { date, kind, overtimeMs } of splitByDay(input)) {
+  for (const { date, session, overtimeMs } of splitByDay(input)) {
     const day = days.get(date) ?? { date, normalMs: 0, updateMs: 0 };
-    const field = fieldOf(kind);
+    const field = fieldOf(session.kind);
     day[field] += overtimeMs;
     total[field] += overtimeMs;
     days.set(date, day);
@@ -67,7 +71,9 @@ export function calculateOvertime(input: WorkInput): OvertimeReport {
 /** All the time of the sessions, inside and outside the schedule. */
 export function calculateWorkTime(input: WorkInput): WorkTime {
   const total: WorkTime = { normalMs: 0, updateMs: 0 };
-  for (const { kind, workedMs } of splitByDay(input)) total[fieldOf(kind)] += workedMs;
+  for (const { session, workedMs } of splitByDay(input)) {
+    total[fieldOf(session.kind)] += workedMs;
+  }
   return total;
 }
 
@@ -78,7 +84,8 @@ export function isOutsideSchedule(now: Date, schedule: ScheduleDay[], timeZone: 
   return !scheduled || instant < scheduled.start || instant >= scheduled.end;
 }
 
-function* splitByDay(input: WorkInput): Generator<WorkPart> {
+/** Leaves out the days without time. */
+export function* splitByDay(input: WorkInput): Generator<WorkPart> {
   const { sessions, schedule, from, to, timeZone, now } = input;
   for (const session of sessions) {
     const worked: Interval = {
@@ -95,7 +102,7 @@ function* splitByDay(input: WorkInput): Generator<WorkPart> {
 
       const scheduled = scheduledInterval(date, schedule, timeZone);
       const overtimeMs = workedMs - (scheduled ? duration(intersect(part, scheduled)) : 0);
-      yield { date, kind: session.kind, workedMs, overtimeMs };
+      yield { date, session, ...part, workedMs, overtimeMs };
     }
   }
 }

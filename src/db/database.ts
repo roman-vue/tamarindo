@@ -9,6 +9,8 @@ export function openDatabase(path: string, clock: Clock = () => new Date()): Dat
   const db = new DatabaseSync(path);
   try {
     db.function("fold_text", { deterministic: true }, (value) => foldText(String(value)));
+    // Overwrites what is deleted. Without it, old text stays in the file.
+    db.exec("PRAGMA secure_delete = ON");
     migrate(db, path, clock);
     return db;
   } catch (error) {

@@ -88,5 +88,7 @@ export function createPanelWindow(options: {
       return window?.isVisible() ? window.getBounds() : undefined;
     },
     contentsId: () => window?.webContents.id,
+    /** The parent of a dialog, so it does not open behind the panel. */
+    window: () => window,
   };
 }

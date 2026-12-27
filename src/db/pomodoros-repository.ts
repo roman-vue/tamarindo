@@ -38,6 +38,12 @@ export function createPomodorosRepository(db: DatabaseSync): PomodorosRepository
     WHERE status = 'finished' AND ended_at >= ? AND ended_at < ?
     ORDER BY ended_at, id
   `);
+  const lastFinishedBefore = db.prepare(
+    "SELECT max(ended_at) AS date FROM pomodoros WHERE status = 'finished' AND ended_at < ?",
+  );
+  const firstFinishedFrom = db.prepare(
+    "SELECT min(ended_at) AS date FROM pomodoros WHERE status = 'finished' AND ended_at >= ?",
+  );
   const end = db.prepare("UPDATE pomodoros SET ended_at = ?, status = ? WHERE id = ?");
   const findRoutine = db.prepare("SELECT * FROM active_routine");
   const removeRoutine = db.prepare("DELETE FROM active_routine");
@@ -102,6 +108,9 @@ export function createPomodorosRepository(db: DatabaseSync): PomodorosRepository
       const row = findLastFinished.get();
       return row ? toPomodoro(row) : null;
     },
+
+    lastFinishedBefore: (date) => lastFinishedBefore.get(date)!["date"] as string | null,
+    firstFinishedFrom: (date) => firstFinishedFrom.get(date)!["date"] as string | null,
 
     listFinishedBetween(start, end) {
       return listFinishedBetween.all(start, end).map(toPomodoro);

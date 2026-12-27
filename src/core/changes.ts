@@ -7,6 +7,7 @@ export type Change =
   | "routine_finished"
   | "routines"
   | "workday"
+  | "history"
   | "companion";
 
 /**

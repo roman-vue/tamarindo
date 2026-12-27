@@ -7,8 +7,10 @@ import type { DatabaseSync } from "node:sqlite";
 import type { OnChange } from "../core/changes.ts";
 import type { Clock } from "../core/clock.ts";
 import { createCompanionService } from "../core/companion.ts";
+import { createHistoryService } from "../core/history.ts";
 import { createNotesService } from "../core/notes.ts";
 import { createPomodorosService } from "../core/pomodoros.ts";
+import { createRetentionService } from "../core/retention.ts";
 import { createRoutinesService } from "../core/routines.ts";
 import { createStateService } from "../core/state.ts";
 import { createSummaryService } from "../core/summary.ts";
@@ -17,16 +19,19 @@ import { createCompanionRepository } from "../db/companion-repository.ts";
 import { openDatabase } from "../db/database.ts";
 import { createNotesRepository } from "../db/notes-repository.ts";
 import { createPomodorosRepository } from "../db/pomodoros-repository.ts";
+import { createRetentionRepository } from "../db/retention-repository.ts";
 import { createRoutinesRepository } from "../db/routines-repository.ts";
 import { createWorkdayRepository } from "../db/workday-repository.ts";
 import { createApp } from "./app.ts";
 import type { Config } from "./config.ts";
+import { describeError } from "./errors.ts";
 import type { Logger } from "./logger.ts";
 import { createMcpRoute } from "./mcp.ts";
 import { loadToken } from "./token.ts";
 
 const HOST = "127.0.0.1";
 const DEFAULT_GRACE_MS = 5_000;
+const RETENTION_CHECK_MS = 60 * 60_000;
 
 export interface ServerOptions extends Config {
   timeZone: string;
@@ -36,6 +41,8 @@ export interface ServerOptions extends Config {
   onChange?: OnChange;
   /** How long to wait for active requests when closing. */
   graceMs?: number;
+  /** How often to look for old history. The app may stay open for weeks. */
+  retentionCheckMs?: number;
 }
 
 export interface RunningServer {
@@ -45,7 +52,8 @@ export interface RunningServer {
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
-  const { dataDir, logger, timeZone, clock, onChange, graceMs = DEFAULT_GRACE_MS } = options;
+  const { dataDir, logger, timeZone, clock, onChange } = options;
+  const { graceMs = DEFAULT_GRACE_MS, retentionCheckMs = RETENTION_CHECK_MS } = options;
   const server = createServer();
 
   // Takes the port first: if another copy is running, this one must not touch
@@ -55,6 +63,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
   let db: DatabaseSync | undefined;
   let closing: Promise<void> | undefined;
+  let retentionTimer: ReturnType<typeof setInterval> | undefined;
   try {
     // No await from here on, so no request can arrive before the app is ready.
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
@@ -69,26 +78,45 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       onChange,
       routines.findByName,
     );
+    const retention = createRetentionService(
+      createRetentionRepository(db),
+      timeZone,
+      clock,
+      onChange,
+    );
     const workday = createWorkdayService(
       createWorkdayRepository(db),
       timeZone,
       clock,
       onChange,
+      retention.deletesBefore,
     );
     const state = createStateService(pomodoros, workday, clock);
     const summary = createSummaryService(notes, pomodoros, workday, timeZone, clock);
     const companion = createCompanionService(createCompanionRepository(db), onChange);
-    const services = { notes, pomodoros, workday, state, summary };
+    const history = createHistoryService(pomodoros, workday, timeZone, clock);
+    const services = { notes, pomodoros, workday, state, summary, retention };
     const app = createApp({
       ...services,
       companion,
       routines,
+      history,
       mcp: createMcpRoute({ ...services, timeZone, logger }),
       token,
       mcpToken,
       allowedOrigins: options.allowedOrigins,
       logger,
     });
+    const deleteOldHistory = () => {
+      try {
+        retention.deleteOld();
+      } catch (error) {
+        // Old history is no reason to stop the app. It tries again later.
+        logger.error("retention_failed", describeError(error));
+      }
+    };
+    deleteOldHistory();
+    retentionTimer = setInterval(deleteOldHistory, retentionCheckMs);
     server.on("request", (req, res) => {
       // A kept-alive connection would delay the shutdown after its last response.
       res.once("close", () => {
@@ -104,6 +132,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
   const openDb = db;
   async function shutdown(): Promise<void> {
+    clearInterval(retentionTimer);
     const closed = once(server, "close");
     server.close();
     const timer = setTimeout(() => server.closeAllConnections(), graceMs);

@@ -52,6 +52,9 @@ export interface PomodorosRepository {
   findLastFinished(): Pomodoro | null;
   /** Oldest first, from the start (included) to the end (excluded). */
   listFinishedBetween(start: string, end: string): Pomodoro[];
+  /** When the closest finished ones ended. The date itself only counts as "from". */
+  lastFinishedBefore(date: string): string | null;
+  firstFinishedFrom(date: string): string | null;
   findRoutine(): ActiveRoutine | null;
   /** Returns the started pomodoro, if there is one. */
   save(changes: PomodoroChanges): Pomodoro | null;
@@ -214,6 +217,9 @@ export function createPomodorosService(
     finishedBetween(start: string, end: string): Pomodoro[] {
       return repository.listFinishedBetween(start, end);
     },
+
+    lastFinishedBefore: (date: string) => repository.lastFinishedBefore(date),
+    firstFinishedFrom: (date: string) => repository.firstFinishedFrom(date),
   };
 }
 

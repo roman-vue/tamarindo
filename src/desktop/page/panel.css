@@ -94,7 +94,13 @@ input::placeholder {
   opacity: 1;
 }
 
-input[type="checkbox"] {
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
   flex: none;
   width: 16px;
   min-height: 16px;
@@ -328,6 +334,74 @@ button.small,
 
 #routine-list .quiet {
   font-size: 12px;
+}
+
+#history-week > .row {
+  justify-content: space-between;
+}
+
+#history-totals {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+#history-days {
+  max-height: 340px;
+  margin-bottom: 12px;
+  border-top: 1px solid var(--line);
+  overflow-y: auto;
+}
+
+#history-days details {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+#history-days summary {
+  cursor: pointer;
+}
+
+#history-days ul {
+  margin: 6px 0 0;
+  padding: 0 0 0 14px;
+  list-style: none;
+}
+
+#history-days li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.what {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.day-time {
+  display: block;
+  padding-left: 14px;
+}
+
+#export-form .check {
+  margin-bottom: 8px;
+}
+
+#export-zone {
+  margin-top: 8px;
+}
+
+.note {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.field.wide {
+  grid-template-columns: minmax(0, 1fr) 220px;
 }
 
 .field {

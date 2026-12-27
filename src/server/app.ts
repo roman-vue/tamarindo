@@ -1,7 +1,9 @@
 import express, { type Express, type RequestHandler } from "express";
 import type { CompanionService } from "../core/companion.ts";
+import type { HistoryService } from "../core/history.ts";
 import type { NotesService } from "../core/notes.ts";
 import type { PomodorosService } from "../core/pomodoros.ts";
+import type { RetentionService } from "../core/retention.ts";
 import type { RoutinesService } from "../core/routines.ts";
 import type { StateService } from "../core/state.ts";
 import type { SummaryService } from "../core/summary.ts";
@@ -9,6 +11,7 @@ import type { WorkdayService } from "../core/workday.ts";
 import { createErrorHandler, HttpError, routeNotFound } from "./errors.ts";
 import type { Logger } from "./logger.ts";
 import { createCompanionRoutes } from "./routes/companion.ts";
+import { createHistoryRoutes } from "./routes/history.ts";
 import { createNotesRoutes } from "./routes/notes.ts";
 import { createOverviewRoutes } from "./routes/overview.ts";
 import { createPomodorosRoutes } from "./routes/pomodoros.ts";
@@ -26,6 +29,8 @@ export interface AppOptions {
   state: StateService;
   summary: SummaryService;
   companion: CompanionService;
+  history: HistoryService;
+  retention: RetentionService;
   mcp: RequestHandler;
   token: string;
   mcpToken: string;
@@ -59,6 +64,7 @@ export function createApp(options: AppOptions): Express {
   app.use(createWorkdayRoutes(options.workday));
   app.use(createOverviewRoutes(options.state, options.summary));
   app.use(createCompanionRoutes(options.companion));
+  app.use(createHistoryRoutes(options.history, options.workday, options.retention));
 
   app.use(routeNotFound);
   app.use(createErrorHandler(options.logger));

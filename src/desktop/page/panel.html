@@ -52,6 +52,83 @@
             <button id="settings-back" type="button" data-text="back"></button>
           </div>
         </form>
+        <section>
+          <label class="field">
+            <span data-text="keepHistory"></span>
+            <select id="retention-weeks"></select>
+          </label>
+          <p class="quiet note"><span data-text="aboutCopies"></span> <span data-folder></span></p>
+        </section>
+      </main>
+
+      <main id="view-retention" hidden>
+        <h2 data-text="retentionTitle"></h2>
+        <p><span data-text="retentionText"></span> <strong id="retention-before"></strong>:</p>
+        <p><strong id="retention-counts"></strong></p>
+        <p data-text="retentionKeeps"></p>
+        <p class="quiet note"><span data-text="aboutCopies"></span> <span data-folder></span></p>
+        <div class="row wrap">
+          <button id="retention-export" data-text="exportFirst"></button>
+          <button id="retention-yes" data-text="confirmRetention"></button>
+          <button id="retention-later" class="primary" data-text="notNow"></button>
+        </div>
+      </main>
+
+      <main id="view-history" hidden>
+        <div class="row title">
+          <h2 data-text="historyTitle"></h2>
+          <button id="history-back" class="small" data-text="back"></button>
+        </div>
+        <div id="history-week">
+          <div class="row">
+            <button id="history-previous" class="icon" data-label="previousWeek">‹</button>
+            <strong id="history-title" role="status"></strong>
+            <button id="history-next" class="icon" data-label="nextWeek">›</button>
+          </div>
+          <ul id="history-totals"></ul>
+          <div id="history-days"></div>
+          <p id="no-history" class="quiet" data-text="noHistory" hidden></p>
+          <button id="open-export" data-text="exportCsv"></button>
+        </div>
+        <form id="correct-form" novalidate hidden>
+          <h2 data-text="correctTitle"></h2>
+          <label class="field wide">
+            <span data-text="sessionStart"></span>
+            <input name="start" type="datetime-local" />
+          </label>
+          <label class="field wide">
+            <span data-text="sessionEnd"></span>
+            <input name="end" type="datetime-local" />
+          </label>
+          <div class="row">
+            <button class="primary" data-text="save"></button>
+            <button type="button" data-cancel data-text="cancel"></button>
+          </div>
+        </form>
+        <form id="export-form" novalidate hidden>
+          <h2 data-text="exportCsv"></h2>
+          <label class="check">
+            <input name="range" type="radio" value="this-week" checked />
+            <span data-text="thisWeek"></span>
+          </label>
+          <label class="check">
+            <input name="range" type="radio" value="last-week" />
+            <span data-text="lastWeek"></span>
+          </label>
+          <label class="check">
+            <input name="range" type="radio" value="dates" />
+            <span data-text="betweenDates"></span>
+          </label>
+          <div class="row" data-dates hidden>
+            <input name="from" type="date" data-label="fromDate" />
+            <input name="to" type="date" data-label="toDate" />
+          </div>
+          <p id="export-zone" class="quiet"></p>
+          <div class="row">
+            <button class="primary" data-text="chooseFile"></button>
+            <button type="button" data-cancel data-text="cancel"></button>
+          </div>
+        </form>
       </main>
 
       <main id="view-notes" hidden>
@@ -203,6 +280,10 @@
               <button id="update-back" data-text="back"></button>
             </div>
           </div>
+        </section>
+
+        <section>
+          <button id="open-history" data-text="historyTitle"></button>
         </section>
       </main>
     </div>

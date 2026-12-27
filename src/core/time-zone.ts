@@ -41,6 +41,18 @@ export function localDateOf(instant: number, timeZone: string): string {
   return new Date(instant + offsetAt(instant, timeZone)).toISOString().slice(0, 10);
 }
 
+/** The local time as HH:MM. */
+export function localTimeOf(instant: number, timeZone: string): string {
+  return new Date(instant + offsetAt(instant, timeZone)).toISOString().slice(11, 16);
+}
+
+/** The difference with UTC at that moment, like "UTC-05:00". */
+export function offsetOf(instant: number, timeZone: string): string {
+  const minutes = Math.round(offsetAt(instant, timeZone) / 60_000);
+  const size = new Date(Math.abs(minutes) * 60_000).toISOString().slice(11, 16);
+  return `UTC${minutes < 0 ? "-" : "+"}${size}`;
+}
+
 export function startOfDay(date: string, timeZone: string): number {
   return toInstant(date, "00:00", timeZone);
 }

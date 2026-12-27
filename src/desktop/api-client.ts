@@ -1,11 +1,25 @@
 import type { CompanionSizes, Scale } from "../core/companion.ts";
+import type { History, HistoryWeek } from "../core/history.ts";
 import type { Note, NoteStatus } from "../core/notes.ts";
 import type { OvertimeReport } from "../core/overtime.ts";
 import type { StartPomodoroInput } from "../core/pomodoros.ts";
+import type {
+  ExpiredHistory,
+  RetentionStatus,
+  RetentionWeeks,
+  SeenExpired,
+} from "../core/retention.ts";
 import type { CurrentRoutine, SeenStep } from "../core/rounds.ts";
 import type { Routine, RoutineInput } from "../core/routines.ts";
 import type { CurrentState } from "../core/state.ts";
-import type { OvertimeRange, ScheduleDay, WorkSessionKind } from "../core/workday.ts";
+import type {
+  CorrectWorkInput,
+  DateRange,
+  OvertimeRange,
+  ScheduleDay,
+  WorkSessionKind,
+} from "../core/workday.ts";
+import type { Overlap } from "../server/errors.ts";
 
 const REQUEST_TIMEOUT_MS = 5_000;
 
@@ -17,10 +31,13 @@ export interface Settings {
 export class ApiError extends Error {
   override name = "ApiError";
   readonly code: string;
+  /** Only with SESSION_OVERLAP. */
+  readonly overlap: Overlap | undefined;
 
-  constructor(route: string, status: number, code: string) {
+  constructor(route: string, status: number, code: string, overlap?: Overlap) {
     super(`${route} answered ${status} ${code}`);
     this.code = code;
+    this.overlap = overlap;
   }
 }
 
@@ -38,11 +55,15 @@ export function createApiClient(port: number, token: string) {
       ...(body && { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    const answer = (await response.json()) as { data: T; code?: string };
+    const answer = (await response.json()) as {
+      data: T;
+      code?: string;
+      overlap?: Overlap;
+    };
     if (!response.ok) {
       // Without the query: a search has the text of notes in it.
       const route = `${method} ${path.split("?")[0]}`;
-      throw new ApiError(route, response.status, answer.code ?? "UNKNOWN");
+      throw new ApiError(route, response.status, answer.code ?? "UNKNOWN", answer.overlap);
     }
     return answer.data;
   }
@@ -53,6 +74,21 @@ export function createApiClient(port: number, token: string) {
     schedule: () => request<ScheduleDay[]>("GET", "/schedule"),
     overtime: ({ from, to }: OvertimeRange) =>
       request<OvertimeReport>("GET", `/overtime?${new URLSearchParams({ from, to })}`),
+
+    history: ({ from, to }: DateRange) =>
+      request<History>("GET", `/history?${new URLSearchParams({ from, to })}`),
+    historyWeek: (date: string | null) =>
+      request<HistoryWeek>("GET", `/history/week${date === null ? "" : `?date=${date}`}`),
+    correctSession: (id: number, input: CorrectWorkInput) =>
+      request<unknown>("PATCH", `/work-sessions/${id}`, input),
+    deleteSession: (id: number) => request<null>("DELETE", `/work-sessions/${id}`),
+
+    retention: () => request<RetentionStatus>("GET", "/retention"),
+    previewRetention: (weeks: number) =>
+      request<ExpiredHistory | null>("GET", `/retention/preview?weeks=${weeks}`),
+    chooseRetention: (input: { weeks: RetentionWeeks; seen?: SeenExpired }) =>
+      request<RetentionStatus>("PUT", "/retention", input),
+    postponeRetention: () => request<RetentionStatus>("POST", "/retention/postpone"),
 
     companionSizes: () => request<CompanionSizes>("GET", "/companion/sizes"),
     saveCompanionSize: (display: string, scale: Scale) =>

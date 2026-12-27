@@ -13,6 +13,7 @@ interface WorkSessionRow {
   kind: WorkSessionKind;
   started_at: string;
   ended_at: string | null;
+  edited_at: string | null;
 }
 
 interface ScheduleRow {
@@ -33,7 +34,7 @@ export function createWorkdayRepository(db: DatabaseSync): WorkdayRepository {
     "INSERT INTO work_schedule (weekday, start_time, end_time) VALUES (?, ?, ?)",
   );
   const insertSession = db.prepare(
-    "INSERT INTO work_sessions (kind, started_at, ended_at) VALUES (?, ?, ?)",
+    "INSERT INTO work_sessions (kind, started_at, ended_at, edited_at) VALUES (?, ?, ?, ?)",
   );
   const findActiveSession = db.prepare("SELECT * FROM work_sessions WHERE ended_at IS NULL");
   // Every date has the same UTC format, so text order is time order.
@@ -42,7 +43,17 @@ export function createWorkdayRepository(db: DatabaseSync): WorkdayRepository {
     WHERE (ended_at IS NULL OR ended_at > ?) AND started_at < ?
     ORDER BY started_at, id
   `);
-  const saveSession = db.prepare("UPDATE work_sessions SET ended_at = ? WHERE id = ?");
+  const findSession = db.prepare("SELECT * FROM work_sessions WHERE id = ?");
+  const lastEndBefore = db.prepare(
+    "SELECT max(coalesce(ended_at, ?)) AS date FROM work_sessions WHERE started_at < ?",
+  );
+  const firstStartAfter = db.prepare(
+    "SELECT min(started_at) AS date FROM work_sessions WHERE ended_at IS NULL OR ended_at > ?",
+  );
+  const saveSession = db.prepare(
+    "UPDATE work_sessions SET started_at = ?, ended_at = ?, edited_at = ? WHERE id = ?",
+  );
+  const deleteSession = db.prepare("DELETE FROM work_sessions WHERE id = ?");
 
   function transaction(action: () => void): void {
     db.exec("BEGIN");
@@ -94,6 +105,7 @@ export function createWorkdayRepository(db: DatabaseSync): WorkdayRepository {
         session.kind,
         session.startedAt,
         session.endedAt,
+        session.editedAt,
       );
       return { ...session, id: Number(lastInsertRowid) };
     },
@@ -108,14 +120,32 @@ export function createWorkdayRepository(db: DatabaseSync): WorkdayRepository {
     },
 
     saveSession(session) {
-      saveSession.run(session.endedAt, session.id);
+      saveSession.run(session.startedAt, session.endedAt, session.editedAt, session.id);
     },
+
+    findSession(id) {
+      const row = findSession.get(id);
+      return row ? toWorkSession(row) : null;
+    },
+
+    deleteSession(id) {
+      deleteSession.run(id);
+    },
+
+    lastEndOfStartedBefore: (date, now) => lastEndBefore.get(now, date)!["date"] as string | null,
+    firstStartOfEndedAfter: (date) => firstStartAfter.get(date)!["date"] as string | null,
   };
 }
 
 function toWorkSession(value: unknown): WorkSession {
   const row = value as WorkSessionRow;
-  return { id: row.id, kind: row.kind, startedAt: row.started_at, endedAt: row.ended_at };
+  return {
+    id: row.id,
+    kind: row.kind,
+    startedAt: row.started_at,
+    endedAt: row.ended_at,
+    editedAt: row.edited_at,
+  };
 }
 
 function toScheduleDay(value: unknown): ScheduleDay {

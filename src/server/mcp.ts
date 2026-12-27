@@ -3,6 +3,7 @@ import { type CallToolResult, createMcpHandler, McpServer } from "@modelcontextp
 import type { RequestHandler } from "express";
 import type { Note, NotesService } from "../core/notes.ts";
 import type { PomodorosService } from "../core/pomodoros.ts";
+import type { RetentionService } from "../core/retention.ts";
 import type { StateService } from "../core/state.ts";
 import type { SummaryService } from "../core/summary.ts";
 import type { WorkdayService } from "../core/workday.ts";
@@ -30,6 +31,7 @@ export interface McpOptions {
   workday: WorkdayService;
   state: StateService;
   summary: SummaryService;
+  retention: RetentionService;
   timeZone: string;
   logger: Logger;
 }
@@ -44,15 +46,24 @@ export function createMcpRoute(options: McpOptions): RequestHandler {
 }
 
 function createToolServer(options: McpOptions): McpServer {
-  const { notes, pomodoros, workday, state, summary, timeZone, logger } = options;
+  const { notes, pomodoros, workday, state, summary, retention, timeZone, logger } = options;
   const server = new McpServer(SERVER_INFO, {
     // Without change notices, no client keeps a stream open and delays the shutdown.
     capabilities: { tools: { listChanged: false } },
     instructions:
       "Tamarindo keeps the user's notes, pomodoros and work time. " +
       `Timestamps are in UTC and days are local dates in ${timeZone}. ` +
-      "Fields ending in Ms are milliseconds.",
+      "Fields ending in Ms are milliseconds. " +
+      "Work and pomodoros before historyDeletedBefore were deleted: they are unknown, not zero.",
   });
+
+  // Without it, the AI would say "no overtime" about a week that is gone.
+  function markDeleted(from: string) {
+    const { deletedBefore } = retention.status();
+    return deletedBefore !== null && from < deletedBefore
+      ? { historyDeletedBefore: deletedBefore }
+      : {};
+  }
 
   // The SDK sends the message of any exception to the client, and an
   // unexpected one may quote private data.
@@ -137,7 +148,7 @@ function createToolServer(options: McpOptions): McpServer {
     ({ date }) =>
       answer(() => {
         const day = summary.ofDay(date);
-        return { ...day, ...limitNotes(day.notes) };
+        return { ...day, ...limitNotes(day.notes), ...markDeleted(day.date) };
       }),
   );
 
@@ -152,7 +163,8 @@ function createToolServer(options: McpOptions): McpServer {
         inputSchema: overtimeQuery,
         annotations: READS,
       },
-      (range) => answer(() => workday.overtimeReport(range)),
+      (range) =>
+        answer(() => ({ ...workday.overtimeReport(range), ...markDeleted(range.from) })),
     );
   }
 

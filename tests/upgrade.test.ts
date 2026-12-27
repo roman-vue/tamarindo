@@ -4,9 +4,11 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { createPomodorosService } from "../src/core/pomodoros.ts";
+import { createRetentionService } from "../src/core/retention.ts";
 import { createRoutinesService } from "../src/core/routines.ts";
 import { openDatabase } from "../src/db/database.ts";
 import { createPomodorosRepository } from "../src/db/pomodoros-repository.ts";
+import { createRetentionRepository } from "../src/db/retention-repository.ts";
 import { createRoutinesRepository } from "../src/db/routines-repository.ts";
 import { migrations } from "../src/db/schema.ts";
 
@@ -54,11 +56,12 @@ function createOldDatabase(version: number) {
   `);
   if (version >= 2) old.exec("INSERT INTO settings VALUES ('workday_tracking', 'on')");
   if (version >= 3) old.exec(`UPDATE notes SET done_at = '${END}' WHERE id = 3`);
+  if (version >= 4) old.exec("UPDATE routines SET rounds = 6 WHERE name = 'Programar'");
   old.close();
   return { folder, path };
 }
 
-describe.each([1, 2, 3])("upgrading a version %d database", (version) => {
+describe.each([1, 2, 3, 4])("upgrading a version %d database", (version) => {
   function upgrade() {
     const { folder, path } = createOldDatabase(version);
     const before = readAll(path);
@@ -72,9 +75,11 @@ describe.each([1, 2, 3])("upgrading a version %d database", (version) => {
   it("keeps every row, and saves a copy of the old one first", () => {
     const { folder, path, before } = upgrade();
     const after = readAll(path, Object.keys(before.rows));
-    expect(after.version).toBe(4);
+    expect(after.version).toBe(5);
     const notes = before.rows["notes"]!.map((note) => ({ done_at: null, ...note }));
-    expect(after.rows).toEqual({ ...before.rows, notes });
+    // Nobody corrected the old sessions.
+    const work_sessions = before.rows["work_sessions"]!.map((row) => ({ ...row, edited_at: null }));
+    expect(after.rows).toEqual({ ...before.rows, notes, work_sessions });
     expect(after.sql["pomodoros"]).toBe(before.sql["pomodoros"]);
 
     const copies = readdirSync(folder).filter((name) => name.startsWith(`tamarindo-v${version}-`));
@@ -111,6 +116,28 @@ describe.each([1, 2, 3])("upgrading a version %d database", (version) => {
     expect(names).toEqual(["Estudiar", "Rápido"]);
     expect(readdirSync(folder)).toHaveLength(2);
   });
+});
+
+it.each([1, 2, 3, 4])("asks before deleting old history from version %d", (version) => {
+  const { path } = createOldDatabase(version);
+  const db = openDatabase(path);
+  onTestFinished(() => db.close());
+  // Half a year later, everything that is finished is old.
+  const retention = createRetentionService(
+    createRetentionRepository(db),
+    "America/Bogota",
+    () => new Date("2027-06-30T15:00:00.000Z"),
+  );
+  const count = (table: string) => db.prepare(`SELECT count(*) AS n FROM ${table}`).get()!["n"];
+  retention.deleteOld();
+  expect([count("work_sessions"), count("pomodoros")]).toEqual([2, 3]);
+  const { waiting } = retention.status();
+  expect(waiting).toMatchObject({ sessions: 1, pomodoros: 1 });
+
+  const { from: _from, ...seen } = waiting!;
+  retention.choose({ weeks: 8, seen });
+  // The active ones and the cancelled one are still there.
+  expect([count("work_sessions"), count("pomodoros"), count("notes")]).toEqual([1, 2, 2]);
 });
 
 it("rejects a second routine in progress in the database itself", () => {

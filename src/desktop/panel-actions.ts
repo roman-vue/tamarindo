@@ -1,11 +1,23 @@
 import { z } from "zod";
+import { historyToCsv } from "../core/history-csv.ts";
 import { NOTE_STATUSES, type Note } from "../core/notes.ts";
-import { SESSION_KINDS } from "../core/workday.ts";
-import { routineBody, scheduleBody, seenStepBody } from "../server/validation.ts";
+import { RETENTION_WEEKS } from "../core/retention.ts";
+import { addDays, localDateOf, startOfWeek } from "../core/time-zone.ts";
+import { SESSION_KINDS, type DateRange } from "../core/workday.ts";
+import { retentionBody, routineBody, scheduleBody, seenStepBody } from "../server/validation.ts";
 import { ApiError, type ApiClient } from "./api-client.ts";
 import { action, type Action } from "./ipc.ts";
 import type { Messages, PanelErrors } from "./messages.ts";
-import type { EditDraft, ListedNote, PanelData, PanelNote, StartWorkResult } from "./panel-contract.ts";
+import type {
+  EditDraft,
+  ExportRange,
+  ExportResult,
+  HistoryData,
+  ListedNote,
+  PanelData,
+  PanelNote,
+  StartWorkResult,
+} from "./panel-contract.ts";
 import { loadPanelData } from "./panel-data.ts";
 
 const MAX_SHOWN_NOTES = 5;
@@ -19,6 +31,9 @@ export interface PanelActionsOptions {
   timeZone: string;
   /** The session that was already open when the app started. */
   unansweredSessionId: number | null;
+  dataFolder: string;
+  /** Asks where. False when the user cancels. */
+  saveCsv(name: string, text: string): Promise<boolean>;
   fit(height: number): void;
   setWide(wide: boolean): void;
   close(): void;
@@ -33,16 +48,31 @@ export function createPanelActions(options: PanelActionsOptions): Record<string,
   const noteText = z.string().max(MAX_NOTE_LENGTH);
   const task = z.string().max(MAX_TASK_LENGTH);
   const routineId = z.int().positive();
+  const sessionId = z.int().positive();
+  const weeks = z.literal([...RETENTION_WEEKS]);
   const { schedule } = scheduleBody.shape;
   // Outlives the panel window, but never reaches the disk.
   let draft = "";
   let editDraft: EditDraft | null = null;
   let { unansweredSessionId } = options;
 
+  /** Null when there is nothing to export. */
+  async function datesOf(range: ExportRange): Promise<DateRange | null> {
+    if (range.kind === "dates") return { from: range.from, to: range.to };
+    if (range.kind === "expiring") {
+      const expired = range.weeks && (await api.previewRetention(range.weeks));
+      return expired ? { from: expired.from, to: addDays(expired.before, -1) } : null;
+    }
+    const monday = startOfWeek(localDateOf(now().getTime(), timeZone));
+    const from = range.kind === "this-week" ? monday : addDays(monday, -7);
+    return { from, to: addDays(from, 6) };
+  }
+
   return {
     "panel:load": action(nothing, async (): Promise<PanelData> => {
       const data = await loadPanelData(api, { timeZone, now: now(), unansweredSessionId });
-      return { ...data, locale, texts: messages.panel, draft, editDraft };
+      const { dataFolder } = options;
+      return { ...data, dataFolder, locale, texts: messages.panel, draft, editDraft };
     }),
 
     "panel:find-notes": action(noteText, async (text) => {
@@ -156,6 +186,53 @@ export function createPanelActions(options: PanelActionsOptions): Record<string,
       await api.disableWorkday();
     }),
 
+    "panel:load-history": action(
+      z.iso.date().nullable(),
+      async (date): Promise<HistoryData> => {
+        const [week, settings] = await Promise.all([api.historyWeek(date), api.settings()]);
+        return { week, canCorrect: settings.workday.enabled };
+      },
+    ),
+    "panel:correct-session": action(
+      z.strictObject({
+        id: sessionId,
+        startedAt: z.exactOptional(z.iso.datetime()),
+        endedAt: z.exactOptional(z.iso.datetime()),
+      }),
+      async ({ id, ...input }) => {
+        await api.correctSession(id, input);
+      },
+    ),
+    "panel:delete-session": action(sessionId, async (id) => {
+      await api.deleteSession(id);
+    }),
+    "panel:export-history": action(
+      z.union([
+        z.strictObject({ kind: z.enum(["this-week", "last-week"]) }),
+        z.strictObject({ kind: z.literal("dates"), from: z.iso.date(), to: z.iso.date() }),
+        z.strictObject({ kind: z.literal("expiring"), weeks }),
+      ]),
+      async (range): Promise<ExportResult> => {
+        const dates = await datesOf(range);
+        const csv = dates && historyToCsv(await api.history(dates), messages.csv);
+        if (!dates || csv === null) return "empty";
+        const name = `tamarindo-${dates.from}-${dates.to}.csv`;
+        return (await options.saveCsv(name, csv)) ? "saved" : "cancelled";
+      },
+    ),
+    "panel:preview-retention": action(weeks, async (chosen) =>
+      chosen === null ? null : api.previewRetention(chosen),
+    ),
+    "panel:choose-retention": action(
+      z.strictObject({ weeks, seen: retentionBody.shape.seen }),
+      async (input) => {
+        await api.chooseRetention(input);
+      },
+    ),
+    "panel:postpone-retention": action(nothing, async () => {
+      await api.postponeRetention();
+    }),
+
     "panel:fit": action(z.int().min(1).max(10_000), options.fit),
     "panel:set-wide": action(z.boolean(), options.setWide),
     "panel:close": action(nothing, options.close),
@@ -175,6 +252,8 @@ const INVALID: Record<string, keyof PanelErrors> = {
   "panel:finish-work-at": "invalidEnd",
   "panel:enable-workday": "invalidSchedule",
   "panel:save-schedule": "invalidSchedule",
+  "panel:correct-session": "invalidSession",
+  "panel:export-history": "invalidDates",
 };
 
 const CONFLICTS: Record<string, keyof PanelErrors> = {
@@ -188,12 +267,15 @@ const CONFLICTS: Record<string, keyof PanelErrors> = {
   "panel:mark-note-pending": "noteArchived",
   "panel:start-work": "workActive",
   "panel:disable-workday": "finishWorkFirst",
+  "panel:choose-retention": "retentionChanged",
 };
 
 const MISSING: Record<string, keyof PanelErrors> = {
   "panel:start-pomodoro": "routineMissing",
   "panel:update-routine": "routineMissing",
   "panel:delete-routine": "routineMissing",
+  "panel:correct-session": "sessionMissing",
+  "panel:delete-session": "sessionMissing",
 };
 
 /** Null when the problem is not the user's, so it is worth a line in the log. */
@@ -203,5 +285,28 @@ export function explainPanelError(channel: string, error: unknown): keyof PanelE
   if (error.code === "VALIDATION_ERROR") return INVALID[channel] ?? null;
   if (error.code === "CONFLICT") return CONFLICTS[channel] ?? null;
   if (error.code === "NOT_FOUND") return MISSING[channel] ?? "notActive";
+  if (error.code === "SESSION_OVERLAP") return "sessionOverlap";
+  if (error.code === "HISTORY_EXPIRED") return "sessionExpired";
   return null;
+}
+
+/** The text for the user, or null like explainPanelError. */
+export function describePanelError(
+  channel: string,
+  error: unknown,
+  { messages, locale, timeZone }: Pick<PanelActionsOptions, "messages" | "locale" | "timeZone">,
+): string | null {
+  const known = explainPanelError(channel, error);
+  if (known === null) return null;
+  const overlap = error instanceof ApiError ? error.overlap : undefined;
+  if (known !== "sessionOverlap" || !overlap) return messages.errors[known];
+
+  const start = new Date(overlap.startedAt);
+  const time = new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone });
+  const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone });
+  const end = overlap.endedAt === null ? messages.panel.now : time.format(new Date(overlap.endedAt));
+  return messages.errors.sessionOverlap.replace(
+    "{time}",
+    () => `${day.format(start)}, ${time.format(start)}–${end}`,
+  );
 }

@@ -13,24 +13,27 @@ export interface PanelContext {
 export async function loadPanelData(
   api: ApiClient,
   { timeZone, now, unansweredSessionId }: PanelContext,
-): Promise<Omit<PanelData, "locale" | "texts" | "draft" | "editDraft">> {
-  const [state, settings, schedule, routines] = await Promise.all([
+): Promise<Omit<PanelData, "locale" | "texts" | "draft" | "editDraft" | "dataFolder">> {
+  const [state, settings, schedule, routines, retention] = await Promise.all([
     api.state(),
     api.settings(),
     api.schedule(),
     api.routines(),
+    api.retention(),
   ]);
   const { enabled, session } = state.workday;
 
   let view: PanelView = "main";
   if (!settings.workday.answered) view = "welcome";
   else if (session && session.id === unansweredSessionId) view = "finish";
+  else if (retention.ask) view = "retention";
 
   return {
     view,
     pomodoro: state.pomodoro,
     routine: state.routine,
     routines,
+    retention,
     workday: {
       enabled,
       session,

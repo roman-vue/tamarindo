@@ -3,7 +3,11 @@ import { ApiError, createApiClient } from "../../src/desktop/api-client.ts";
 import type { IpcEvent } from "../../src/desktop/ipc.ts";
 import { handleActions } from "../../src/desktop/ipc.ts";
 import { messagesFor } from "../../src/desktop/messages.ts";
-import { createPanelActions, explainPanelError } from "../../src/desktop/panel-actions.ts";
+import {
+  createPanelActions,
+  describePanelError,
+  explainPanelError,
+} from "../../src/desktop/panel-actions.ts";
 import { suggestEnd } from "../../src/desktop/panel-data.ts";
 import { startTestServer } from "../helpers/test-server.ts";
 
@@ -19,6 +23,7 @@ async function setup({ unansweredSessionId = null as number | null } = {}) {
   const fit = vi.fn();
   const setWide = vi.fn();
   const close = vi.fn();
+  const saveCsv = vi.fn(async (_name: string, _text: string) => true);
   const handlers = new Map<string, (event: IpcEvent, input?: unknown) => Promise<any>>();
   const connect = (sessionId: number | null) =>
     handleActions({
@@ -30,15 +35,16 @@ async function setup({ unansweredSessionId = null as number | null } = {}) {
         messages,
         timeZone: TIME_ZONE,
         unansweredSessionId: sessionId,
+        dataFolder: "/data",
+        saveCsv,
         fit,
         setWide,
         close,
         now: () => now,
       }),
-      describe: (channel, error) => {
-        const known = explainPanelError(channel, error);
-        return known ? messages.errors[known] : "unexpected";
-      },
+      describe: (channel, error) =>
+        describePanelError(channel, error, { messages, locale: "en", timeZone: TIME_ZONE }) ??
+        "unexpected",
     });
   connect(unansweredSessionId);
 
@@ -50,6 +56,10 @@ async function setup({ unansweredSessionId = null as number | null } = {}) {
     call,
     fit,
     close,
+    saveCsv,
+    setTime: (iso: string) => {
+      now = new Date(iso);
+    },
     /** What the app does when it starts again with an open session. */
     restart: connect,
     load: async () => (await call("load")).data,
@@ -328,12 +338,133 @@ describe("workday", () => {
   });
 });
 
+describe("history", () => {
+  /** Monday: 07:30-18:00, and an update from 20:00 to 22:00. */
+  async function setupWork() {
+    const context = await setup();
+    const { call, setLocalTime } = context;
+    await call("enable-workday", [MONDAY]);
+    for (const [start, end, kind] of [
+      ["07:30", "18:00", "normal"],
+      ["20:00", "22:00", "update"],
+    ]) {
+      setLocalTime(start!);
+      await call("start-work", kind);
+      setLocalTime(end!);
+      await call("finish-work");
+    }
+    return context;
+  }
+
+  it("shows a week, and only corrects while tracking is on", async () => {
+    const { call } = await setupWork();
+    const { data } = await call("load-history", null);
+    expect(data).toMatchObject({ canCorrect: true, week: { from: "2026-12-21" } });
+    await call("disable-workday");
+    expect((await call("load-history", "2026-12-21")).data).toEqual({ ...data, canCorrect: false });
+  });
+
+  it("corrects, deletes, and says what is wrong", async () => {
+    const { call } = await setupWork();
+    const correct = (endedAt: string) => call("correct-session", { id: 1, endedAt });
+    expect(await correct("2026-12-21T22:00:00.000Z")).toEqual(DONE);
+    // 20:30 in Bogota. The message has the other session, in local time.
+    const overlap = await correct("2026-12-22T01:30:00.000Z");
+    expect(overlap.error).toMatch(/^It overlaps another workday: Dec 21, 8:00\sPM–10:00\sPM\.$/);
+    expect(await correct("2026-12-21T12:00:00.000Z")).toEqual(failed("invalidSession"));
+    expect(await correct("")).toEqual(failed("invalidSession"));
+    expect(await call("delete-session", 1)).toEqual(DONE);
+    expect(await call("delete-session", 1)).toEqual(failed("sessionMissing"));
+  });
+
+  it.each([
+    [{ kind: "this-week" }, "tamarindo-2026-12-21-2026-12-27.csv"],
+    [{ kind: "dates", from: "2026-12-01", to: "2026-12-21" }, "tamarindo-2026-12-01-2026-12-21.csv"],
+  ])("exports %j", async (range, name) => {
+    const { call, saveCsv } = await setupWork();
+    expect(await call("export-history", range)).toEqual({ ok: true, data: "saved" });
+    expect(saveCsv).toHaveBeenCalledWith(name, expect.stringContaining("Update,,2026-12-21 20:00"));
+  });
+
+  it("exports the last week from the next one, also on its Sunday night", async () => {
+    const { call, saveCsv, setTime } = await setupWork();
+    // Sunday, January 3, at 23:00 in Bogota. In UTC it is already Monday.
+    setTime("2027-01-04T04:00:00.000Z");
+    expect((await call("export-history", { kind: "last-week" })).data).toBe("saved");
+    expect(saveCsv.mock.calls[0]![0]).toBe("tamarindo-2026-12-21-2026-12-27.csv");
+  });
+
+  it("does not ask for a file when there is nothing, and knows when the user cancels", async () => {
+    const { call, saveCsv } = await setupWork();
+    expect((await call("export-history", { kind: "last-week" })).data).toBe("empty");
+    expect(saveCsv).not.toHaveBeenCalled();
+    saveCsv.mockResolvedValueOnce(false);
+    expect((await call("export-history", { kind: "this-week" })).data).toBe("cancelled");
+    const reversed = { kind: "dates", from: "2026-12-22", to: "2026-12-21" };
+    expect(await call("export-history", reversed)).toEqual(failed("invalidDates"));
+    const noDates = { kind: "dates", from: "", to: "" };
+    expect(await call("export-history", noDates)).toEqual(failed("invalidDates"));
+  });
+});
+
+describe("retention", () => {
+  async function setupOld() {
+    const context = await setup();
+    await context.call("decline-workday");
+    await context.call("start-pomodoro", { task: "Old", plannedMinutes: 25 });
+    await context.call("finish-pomodoro");
+    context.setTime("2027-06-30T15:00:00.000Z");
+    return context;
+  }
+
+  it("asks, can export exactly that first, and deletes after the yes", async () => {
+    const { call, load, saveCsv } = await setupOld();
+    const { view, retention, dataFolder } = await load();
+    expect([view, dataFolder]).toEqual(["retention", "/data"]);
+    const { from, ...seen } = retention.waiting;
+    expect([from, seen]).toEqual([
+      "2026-12-21",
+      { before: "2027-05-03", sessions: 0, pomodoros: 1 },
+    ]);
+    expect((await call("export-history", { kind: "expiring", weeks: 8 })).data).toBe("saved");
+    expect(saveCsv.mock.calls[0]).toEqual([
+      "tamarindo-2026-12-21-2027-05-02.csv",
+      expect.stringContaining("Old"),
+    ]);
+    expect((await load()).retention.waiting).not.toBeNull();
+
+    expect(await call("choose-retention", { weeks: 8, seen: { ...seen, pomodoros: 9 } })).toEqual(
+      failed("retentionChanged"),
+    );
+    expect(await call("choose-retention", { weeks: 8, seen })).toEqual(DONE);
+    expect(await load()).toMatchObject({ view: "main", retention: { waiting: null } });
+  });
+
+  it("a not now deletes nothing and leaves the question for another day", async () => {
+    const { call, load, setTime } = await setupOld();
+    expect(await call("postpone-retention")).toEqual(DONE);
+    expect(await load()).toMatchObject({ view: "main", retention: { waiting: { pomodoros: 1 } } });
+    setTime("2027-07-01T15:00:00.000Z");
+    expect((await load()).view).toBe("retention");
+  });
+
+  it("does not take a shorter time without the yes", async () => {
+    const { call, load } = await setupOld();
+    expect((await call("preview-retention", 4)).data).toMatchObject({ pomodoros: 1 });
+    expect((await call("preview-retention", null)).data).toBeNull();
+    expect(await call("choose-retention", { weeks: 4 })).toEqual(failed("retentionChanged"));
+    expect((await load()).retention.weeks).toBe(8);
+    expect((await call("choose-retention", { weeks: 5 })).ok).toBe(false);
+  });
+});
+
 describe("suggested end", () => {
   const session = {
     id: 1,
     kind: "normal" as const,
     startedAt: "2026-12-21T13:00:00.000Z",
     endedAt: null,
+    editedAt: null,
   };
   const suggest = (startedAt: string, now: string) =>
     suggestEnd({ ...session, startedAt }, [MONDAY], TIME_ZONE, new Date(now));

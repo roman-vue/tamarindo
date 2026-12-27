@@ -72,6 +72,28 @@ export const startWorkBody = z.strictObject({ kind: z.exactOptional(z.enum(SESSI
 
 export const finishWorkBody = z.strictObject({ endedAt: z.exactOptional(z.string()) });
 
+export const correctWorkBody = z.strictObject({
+  startedAt: z.exactOptional(z.string()),
+  endedAt: z.exactOptional(z.string()),
+});
+
+export const historyWeekQuery = z.strictObject({ date: z.exactOptional(z.string()) });
+
+export const retentionPreviewQuery = z.strictObject({
+  weeks: z
+    .string()
+    .regex(/^\d{1,2}$/, "Must be a whole number")
+    .transform(Number),
+});
+
+/** Null weeks means forever. "seen" is what the user said yes to. */
+export const retentionBody = z.strictObject({
+  weeks: z.number().nullable(),
+  seen: z.exactOptional(
+    z.strictObject({ before: z.string(), sessions: z.number(), pomodoros: z.number() }),
+  ),
+});
+
 export const scheduleBody = z.strictObject({
   schedule: z.array(
     z.strictObject({ weekday: z.number(), startTime: z.string(), endTime: z.string() }),

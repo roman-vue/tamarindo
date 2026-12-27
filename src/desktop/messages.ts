@@ -1,3 +1,4 @@
+import type { CsvFormat } from "../core/history-csv.ts";
 import type { Mood } from "../core/mood.ts";
 import { BackupError } from "../db/backup.ts";
 import { DamagedTokenError } from "../server/token.ts";
@@ -28,6 +29,13 @@ export interface PanelErrors {
   routineMissing: string;
   stepChanged: string;
   noteArchived: string;
+  invalidSession: string;
+  sessionMissing: string;
+  sessionExpired: string;
+  /** Has {time}. */
+  sessionOverlap: string;
+  invalidDates: string;
+  retentionChanged: string;
 }
 
 export interface Messages {
@@ -43,6 +51,8 @@ export interface Messages {
   phrases: Phrases;
   panel: PanelTexts;
   errors: PanelErrors;
+  csv: CsvFormat;
+  fileExists: { message(name: string): string; replace: string; cancel: string };
   startFailed: string;
   portInUse(port: number): string;
   damagedToken(path: string): string;
@@ -155,6 +165,49 @@ const es: Messages = {
     finishTitle: "¿A qué hora terminaste?",
     finishText: "Tamarindo se cerró con una jornada abierta. Empezó:",
     keepWorking: "Sigo trabajando",
+    historyTitle: "Historial",
+    previousWeek: "Semana anterior con datos",
+    nextWeek: "Semana siguiente",
+    noHistory: "No hay nada guardado en esta semana.",
+    pomodoroOne: "pomodoro",
+    pomodoroMany: "pomodoros",
+    ofFocus: "de foco",
+    workedTime: "Jornada",
+    normalOvertime: "Extra normal",
+    updateOvertime: "Extra de actualización",
+    updateSession: "Actualización",
+    edited: "editada",
+    now: "ahora",
+    correct: "Corregir",
+    correctTitle: "Corregir jornada",
+    sessionStart: "Inicio",
+    sessionEnd: "Fin",
+    exportCsv: "Exportar CSV",
+    thisWeek: "Esta semana",
+    lastWeek: "Semana pasada",
+    betweenDates: "Entre fechas",
+    fromDate: "Desde",
+    toDate: "Hasta",
+    timeZone: "Zona horaria:",
+    chooseFile: "Elegir dónde guardar",
+    exported: "CSV guardado.",
+    nothingToExport: "No hay nada terminado en esas fechas.",
+    keepHistory: "Conservar historial",
+    weeks: "semanas",
+    forever: "Para siempre",
+    saved: "Guardado.",
+    aboutCopies:
+      "Las copias de la base pueden tener datos ya borrados aquí. No se limpian solas: quedan las 3 últimas. Puedes borrarlas en:",
+    retentionTitle: "¿Borrar el historial antiguo?",
+    retentionText: "Se borrará lo terminado antes del",
+    sessionsCount: "Jornadas",
+    pomodorosCount: "Pomodoros",
+    retentionKeeps:
+      "Tus notas y rutinas no se tocan. Después se borrará solo, cada semana. Puedes cambiarlo en Ajustes.",
+    exportFirst: "Exportar antes",
+    confirmRetention: "Sí, borrar",
+    notNow: "Ahora no",
+    historyDeleted: "Historial antiguo borrado.",
   },
   errors: {
     failed: "No se pudo. Inténtalo de nuevo.",
@@ -172,6 +225,37 @@ const es: Messages = {
     routineMissing: "Esa rutina ya no existe.",
     stepChanged: "La rutina ya cambió de paso.",
     noteArchived: "Esa nota está archivada. Restáurala primero.",
+    invalidSession: "El fin va después del inicio y no puede ser futuro.",
+    sessionMissing: "Esa jornada ya no existe.",
+    sessionExpired: "Esa fecha es más antigua que el historial que conservas.",
+    sessionOverlap: "Se cruza con otra jornada: {time}.",
+    invalidDates: "Elige dos fechas. La primera va antes.",
+    retentionChanged: "El historial cambió. Revisa los datos otra vez.",
+  },
+  csv: {
+    separator: ";",
+    headers: {
+      date: "Fecha",
+      type: "Tipo",
+      detail: "Detalle",
+      start: "Inicio",
+      end: "Fin",
+      minutes: "Minutos",
+      normalOvertime: "Extra normal (min)",
+      updateOvertime: "Extra actualización (min)",
+      edited: "Editada",
+      timeZone: "Zona horaria",
+    },
+    pomodoro: "Pomodoro",
+    session: "Jornada",
+    update: "Actualización",
+    yes: "Sí",
+    no: "No",
+  },
+  fileExists: {
+    message: (name) => `Ya existe ${name}. ¿Reemplazarlo?`,
+    replace: "Reemplazar",
+    cancel: "Cancelar",
   },
   startFailed: "Tamarindo no pudo arrancar",
   portInUse: (port) =>
@@ -288,6 +372,49 @@ const en: Messages = {
     finishTitle: "What time did you finish?",
     finishText: "Tamarindo closed with an open workday. It started:",
     keepWorking: "I'm still working",
+    historyTitle: "History",
+    previousWeek: "Previous week with data",
+    nextWeek: "Next week",
+    noHistory: "There is nothing saved in this week.",
+    pomodoroOne: "pomodoro",
+    pomodoroMany: "pomodoros",
+    ofFocus: "of focus",
+    workedTime: "Workday",
+    normalOvertime: "Normal overtime",
+    updateOvertime: "Update overtime",
+    updateSession: "Update",
+    edited: "edited",
+    now: "now",
+    correct: "Correct",
+    correctTitle: "Correct workday",
+    sessionStart: "Start",
+    sessionEnd: "End",
+    exportCsv: "Export CSV",
+    thisWeek: "This week",
+    lastWeek: "Last week",
+    betweenDates: "Between dates",
+    fromDate: "From",
+    toDate: "To",
+    timeZone: "Time zone:",
+    chooseFile: "Choose where to save",
+    exported: "CSV saved.",
+    nothingToExport: "There is nothing finished on those dates.",
+    keepHistory: "Keep history",
+    weeks: "weeks",
+    forever: "Forever",
+    saved: "Saved.",
+    aboutCopies:
+      "The copies of the database may have data that was deleted here. They are not cleaned: the last 3 stay. You can delete them in:",
+    retentionTitle: "Delete the old history?",
+    retentionText: "This deletes what was finished before",
+    sessionsCount: "Workdays",
+    pomodorosCount: "Pomodoros",
+    retentionKeeps:
+      "Your notes and routines are not touched. Later it deletes by itself, every week. You can change it in Settings.",
+    exportFirst: "Export first",
+    confirmRetention: "Yes, delete",
+    notNow: "Not now",
+    historyDeleted: "Old history deleted.",
   },
   errors: {
     failed: "That did not work. Try again.",
@@ -305,6 +432,37 @@ const en: Messages = {
     routineMissing: "That routine does not exist any more.",
     stepChanged: "The routine is already in another step.",
     noteArchived: "That note is archived. Restore it first.",
+    invalidSession: "The end goes after the start and cannot be in the future.",
+    sessionMissing: "That workday does not exist any more.",
+    sessionExpired: "That date is older than the history you keep.",
+    sessionOverlap: "It overlaps another workday: {time}.",
+    invalidDates: "Choose two dates. The first one goes before.",
+    retentionChanged: "The history changed. Check the numbers again.",
+  },
+  csv: {
+    separator: ",",
+    headers: {
+      date: "Date",
+      type: "Type",
+      detail: "Detail",
+      start: "Start",
+      end: "End",
+      minutes: "Minutes",
+      normalOvertime: "Normal overtime (min)",
+      updateOvertime: "Update overtime (min)",
+      edited: "Edited",
+      timeZone: "Time zone",
+    },
+    pomodoro: "Pomodoro",
+    session: "Workday",
+    update: "Update",
+    yes: "Yes",
+    no: "No",
+  },
+  fileExists: {
+    message: (name) => `${name} already exists. Replace it?`,
+    replace: "Replace",
+    cancel: "Cancel",
   },
   startFailed: "Tamarindo could not start",
   portInUse: (port) =>

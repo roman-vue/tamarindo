@@ -84,4 +84,7 @@ export const migrations: readonly string[] = [
     CHECK (step <> 'focus' OR break_started_at IS NULL)
   ) STRICT;
   `,
+  `
+  ALTER TABLE work_sessions ADD COLUMN edited_at TEXT;
+  `,
 ];

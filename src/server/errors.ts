@@ -1,6 +1,13 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
 import { ZodError } from "zod";
-import { ConflictError, DisabledError, NotFoundError, ValidationError } from "../core/errors.ts";
+import {
+  ConflictError,
+  DisabledError,
+  ExpiredError,
+  NotFoundError,
+  OverlapError,
+  ValidationError,
+} from "../core/errors.ts";
 import type { Logger } from "./logger.ts";
 
 interface FieldError {
@@ -8,17 +15,30 @@ interface FieldError {
   message: string;
 }
 
+/** The session that is already there. */
+export interface Overlap {
+  startedAt: string;
+  endedAt: string | null;
+}
+
 export class HttpError extends Error {
   override name = "HttpError";
   readonly status: number;
   readonly code: string;
   readonly errors: FieldError[] | undefined;
+  readonly overlap: Overlap | undefined;
 
-  constructor(status: number, code: string, message: string, errors?: FieldError[]) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    { errors, overlap }: { errors?: FieldError[]; overlap?: Overlap } = {},
+  ) {
     super(message);
     this.status = status;
     this.code = code;
     this.errors = errors;
+    this.overlap = overlap;
   }
 }
 
@@ -35,9 +55,15 @@ export function createErrorHandler(logger: Logger): ErrorRequestHandler {
       res.destroy();
       return;
     }
-    const { status, code, message, errors } =
+    const { status, code, message, errors, overlap } =
       known ?? new HttpError(500, "INTERNAL", "Internal error");
-    res.status(status).json({ success: false, code, message, ...(errors && { errors }) });
+    res.status(status).json({
+      success: false,
+      code,
+      message,
+      ...(errors && { errors }),
+      ...(overlap && { overlap }),
+    });
   };
 }
 
@@ -46,7 +72,7 @@ export function toHttpError(error: unknown): HttpError | null {
   if (error instanceof HttpError) return error;
   if (error instanceof ZodError) {
     const errors = error.issues.map(({ path, message }) => ({ field: path.join("."), message }));
-    return new HttpError(400, "VALIDATION_ERROR", "Invalid request data", errors);
+    return new HttpError(400, "VALIDATION_ERROR", "Invalid request data", { errors });
   }
   if (error instanceof ValidationError) {
     return new HttpError(400, "VALIDATION_ERROR", error.message);
@@ -54,6 +80,11 @@ export function toHttpError(error: unknown): HttpError | null {
   if (error instanceof NotFoundError) return new HttpError(404, "NOT_FOUND", error.message);
   if (error instanceof ConflictError) return new HttpError(409, "CONFLICT", error.message);
   if (error instanceof DisabledError) return new HttpError(409, "WORKDAY_DISABLED", error.message);
+  if (error instanceof OverlapError) {
+    const { startedAt, endedAt, message } = error;
+    return new HttpError(409, "SESSION_OVERLAP", message, { overlap: { startedAt, endedAt } });
+  }
+  if (error instanceof ExpiredError) return new HttpError(409, "HISTORY_EXPIRED", error.message);
   return fromExpress(error);
 }
 

@@ -1,9 +1,16 @@
 import type { NoteStatus } from "../core/notes.ts";
 import type { Change } from "../core/changes.ts";
+import type { HistoryWeek } from "../core/history.ts";
 import type { CurrentPomodoro } from "../core/pomodoros.ts";
+import type {
+  ExpiredHistory,
+  RetentionStatus,
+  RetentionWeeks,
+  SeenExpired,
+} from "../core/retention.ts";
 import type { CurrentRoutine, SeenStep } from "../core/rounds.ts";
 import type { Routine, RoutineInput } from "../core/routines.ts";
-import type { ScheduleDay, WorkSessionKind } from "../core/workday.ts";
+import type { CorrectWorkInput, ScheduleDay, WorkSessionKind } from "../core/workday.ts";
 
 // What the main process and the panel page say to each other. Only types: the
 // page is compiled without Node.
@@ -32,7 +39,21 @@ export type StartInput =
   | { task: string; routine: string };
 
 /** One question at a time goes before the normal panel. */
-export type PanelView = "welcome" | "finish" | "main";
+export type PanelView = "welcome" | "finish" | "retention" | "main";
+
+export type ExportRange =
+  | { kind: "this-week" | "last-week" }
+  | { kind: "dates"; from: string; to: string }
+  /** Everything that these weeks would delete now. */
+  | { kind: "expiring"; weeks: RetentionWeeks };
+
+export type ExportResult = "saved" | "cancelled" | "empty";
+
+export interface HistoryData {
+  week: HistoryWeek;
+  /** False while workday tracking is off. */
+  canCorrect: boolean;
+}
 
 export interface PanelData {
   locale: string;
@@ -50,6 +71,9 @@ export interface PanelData {
     weekOvertime: { totalMs: number; updateMs: number } | null;
     schedule: ScheduleDay[];
   };
+  retention: RetentionStatus;
+  /** Where the database and its copies are. */
+  dataFolder: string;
   /** Only for the "finish" view: when the open session probably ended. */
   suggestedEnd: string | null;
 }
@@ -89,6 +113,14 @@ export interface PanelBridge {
   enableWorkday(schedule: ScheduleDay[]): Promise<Result>;
   saveSchedule(schedule: ScheduleDay[]): Promise<Result>;
   disableWorkday(): Promise<Result>;
+  /** Null is the current week. */
+  loadHistory(date: string | null): Promise<Result<HistoryData>>;
+  correctSession(input: CorrectWorkInput & { id: number }): Promise<Result>;
+  deleteSession(id: number): Promise<Result>;
+  exportHistory(range: ExportRange): Promise<Result<ExportResult>>;
+  previewRetention(weeks: RetentionWeeks): Promise<Result<ExpiredHistory | null>>;
+  chooseRetention(input: { weeks: RetentionWeeks; seen?: SeenExpired }): Promise<Result>;
+  postponeRetention(): Promise<Result>;
   /** Tells the height that the content needs. */
   fit(height: number): Promise<Result>;
   setWide(wide: boolean): Promise<Result>;
@@ -177,4 +209,45 @@ export interface PanelTexts {
   finishTitle: string;
   finishText: string;
   keepWorking: string;
+  historyTitle: string;
+  previousWeek: string;
+  nextWeek: string;
+  noHistory: string;
+  pomodoroOne: string;
+  pomodoroMany: string;
+  ofFocus: string;
+  workedTime: string;
+  normalOvertime: string;
+  updateOvertime: string;
+  updateSession: string;
+  edited: string;
+  now: string;
+  correct: string;
+  correctTitle: string;
+  sessionStart: string;
+  sessionEnd: string;
+  exportCsv: string;
+  thisWeek: string;
+  lastWeek: string;
+  betweenDates: string;
+  fromDate: string;
+  toDate: string;
+  timeZone: string;
+  chooseFile: string;
+  exported: string;
+  nothingToExport: string;
+  keepHistory: string;
+  weeks: string;
+  forever: string;
+  saved: string;
+  aboutCopies: string;
+  retentionTitle: string;
+  retentionText: string;
+  sessionsCount: string;
+  pomodorosCount: string;
+  retentionKeeps: string;
+  exportFirst: string;
+  confirmRetention: string;
+  notNow: string;
+  historyDeleted: string;
 }

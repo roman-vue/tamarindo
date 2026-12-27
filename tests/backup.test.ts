@@ -73,8 +73,13 @@ describe("upgrading a version 2 database", () => {
     const db = open();
     const after = inspect(path);
     expect(after.version).toBe(migrations.length);
-    const [notes, ...others] = before.rows;
-    expect(after.rows).toEqual([notes!.map((note) => ({ ...note, done_at: null })), ...others]);
+    const newColumns: Record<string, object> = {
+      notes: { done_at: null },
+      work_sessions: { edited_at: null },
+    };
+    expect(after.rows).toEqual(
+      before.rows.map((rows, i) => rows.map((row) => ({ ...row, ...newColumns[TABLES[i]!] }))),
+    );
 
     const service = createNotesService(createNotesRepository(db));
     expect(service.markDone(3).doneAt).not.toBeNull();

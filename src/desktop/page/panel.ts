@@ -11,7 +11,9 @@ import type {
 } from "../panel-contract.ts";
 import { createCountdown } from "./countdown.ts";
 import { describeOvertime, formatCountdown, toLocalInput } from "./format.ts";
+import { createHistoryView, type HistoryView } from "./history-view.ts";
 import { createNotesView, type NotesView } from "./notes-view.ts";
+import { createRetentionView, type RetentionView } from "./retention-view.ts";
 import { describeRoutine, describeStep, type StepView } from "./routine-text.ts";
 import { createRoutinesView, type RoutinesView } from "./routines-view.ts";
 import { createScheduleForm, type ScheduleForm } from "./schedule-form.ts";
@@ -22,18 +24,30 @@ declare global {
   }
 }
 
-type View = PanelView | "settings" | "notes" | "routines";
+type View = PanelView | "settings" | "notes" | "routines" | "history";
 
 const SEARCH_DELAY_MS = 150;
-const VIEWS: readonly View[] = ["welcome", "finish", "settings", "notes", "routines", "main"];
+const VIEWS: readonly View[] = [
+  "welcome",
+  "finish",
+  "retention",
+  "settings",
+  "notes",
+  "routines",
+  "history",
+  "main",
+];
 /** These stay open until the user leaves them. */
-const KEPT_OPEN: readonly (View | undefined)[] = ["settings", "notes", "routines"];
+const KEPT_OPEN: readonly (View | undefined)[] = ["settings", "notes", "routines", "history"];
+const WIDE: readonly (View | undefined)[] = ["notes", "history"];
 const FIRST_FIELD: Record<View, string> = {
   welcome: "welcome-no",
   finish: "finish-time",
+  retention: "retention-later",
   settings: "track-workday",
   notes: "search-all",
   routines: "new-routine",
+  history: "open-export",
   main: "note",
 };
 
@@ -43,6 +57,8 @@ let view: View | undefined;
 let scheduleForm: ScheduleForm;
 let notesView: NotesView;
 let routinesView: RoutinesView;
+let historyView: HistoryView;
+let retentionView: RetentionView;
 let unsavedEdit: EditDraft | null = null;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 let lastSearch = 0;
@@ -98,6 +114,44 @@ async function start(): Promise<void> {
       run,
       reload,
     });
+    historyView = createHistoryView({
+      elements: {
+        week: element("history-week"),
+        title: element("history-title"),
+        previous: element<HTMLButtonElement>("history-previous"),
+        next: element<HTMLButtonElement>("history-next"),
+        totals: element("history-totals"),
+        days: element("history-days"),
+        empty: element("no-history"),
+        openExport: element<HTMLButtonElement>("open-export"),
+        correctForm: element<HTMLFormElement>("correct-form"),
+        exportForm: element<HTMLFormElement>("export-form"),
+        timeZone: element("export-zone"),
+      },
+      panel,
+      locale: data.locale,
+      texts: data.texts,
+      run,
+      showMessage,
+    });
+    retentionView = createRetentionView({
+      elements: {
+        choice: element<HTMLSelectElement>("retention-weeks"),
+        folders: document.querySelectorAll<HTMLElement>("[data-folder]"),
+        before: element("retention-before"),
+        counts: element("retention-counts"),
+        exportFirst: element<HTMLButtonElement>("retention-export"),
+        accept: element<HTMLButtonElement>("retention-yes"),
+        later: element<HTMLButtonElement>("retention-later"),
+      },
+      panel,
+      locale: data.locale,
+      texts: data.texts,
+      run,
+      showMessage,
+      showQuestion: (visible) => show(visible ? "retention" : "settings"),
+      reload,
+    });
     note.value = data.draft;
     unsavedEdit = data.editDraft;
     await showNotes();
@@ -119,11 +173,13 @@ async function reload(): Promise<void> {
   data = loaded.data;
   await showNotes();
   if (view === "notes") await notesView.refresh();
+  if (view === "history") await historyView.refresh();
   render();
 }
 
 function render(): void {
-  if (!KEPT_OPEN.includes(view)) show(data.view);
+  retentionView.write(data.retention, data.dataFolder);
+  if (!KEPT_OPEN.includes(view) && !retentionView.isAsking()) show(data.view);
   // The questions at the start of the app go first.
   if (unsavedEdit && view === "main") {
     const draft = unsavedEdit;
@@ -139,7 +195,7 @@ function render(): void {
 
 function show(next: View): void {
   if (view === next) return;
-  if ((view === "notes") !== (next === "notes")) void panel.setWide(next === "notes");
+  if (WIDE.includes(view) !== WIDE.includes(next)) void panel.setWide(WIDE.includes(next));
   view = next;
   for (const name of VIEWS) element(`view-${name}`).hidden = name !== next;
   element("open-settings").hidden = next !== "main";
@@ -311,7 +367,8 @@ function listen(): void {
   onClick("close", () => panel.close());
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
-    if (notesView?.cancelEditing() || routinesView?.cancelEditing()) return;
+    const views = [notesView, routinesView, historyView, retentionView];
+    if (views.some((open) => open?.cancelEditing())) return;
     void leave();
   });
 
@@ -404,6 +461,15 @@ function listen(): void {
   });
   onClick("notes-back", () => show(data.view));
 
+  onClick("open-history", async () => {
+    await historyView.open();
+    show("history");
+  });
+  onClick("history-back", () => {
+    historyView.cancelEditing();
+    show(data.view);
+  });
+
   onClick("open-settings", () => show("settings"));
   onClick("settings-back", () => show(data.view));
   element("track-workday").addEventListener("change", (event) => {
@@ -453,7 +519,7 @@ async function leave(): Promise<void> {
 
 /** Waits for an action and shows its error. Null if it failed. */
 async function run<T>(
-  button: HTMLButtonElement | HTMLInputElement,
+  button: HTMLButtonElement | HTMLInputElement | HTMLSelectElement,
   action: Promise<Result<T>>,
 ) {
   const hadFocus = document.activeElement === button;

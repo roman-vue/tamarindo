@@ -27,10 +27,11 @@ import { createCompanionSize } from "./companion-size.ts";
 import { handleActions } from "./ipc.ts";
 import { describeStartError, messagesFor } from "./messages.ts";
 import { createPageHandler, PAGE_SCHEME, PAGE_URL } from "./page-protocol.ts";
-import { createPanelActions, explainPanelError } from "./panel-actions.ts";
+import { createPanelActions, describePanelError } from "./panel-actions.ts";
 import { createPanelWindow, PANEL_PAGE, type PanelWindow } from "./panel-window.ts";
 import { choosePhrase } from "./phrases.ts";
 import { createPomodoroAlarm, type PomodoroAlarm } from "./pomodoro-alarm.ts";
+import { createCsvSaver } from "./save-csv.ts";
 import { closeAfterFailedStart } from "./start-failure.ts";
 import { createStatePoller, type StatePoller } from "./state-poller.ts";
 import { createTray } from "./tray.ts";
@@ -175,6 +176,7 @@ async function start(config: Config): Promise<void> {
 
   const firstState = await api.state();
   const settings = await api.settings();
+  const retention = await api.retention();
   if (quitting) return;
   const unansweredSessionId = firstState.workday.session?.id ?? null;
   connectPages();
@@ -203,7 +205,9 @@ async function start(config: Config): Promise<void> {
 
   const showCompanion = () => {
     companion.showInactive();
-    if (!settings.workday.answered || unansweredSessionId !== null) panelWindow.open();
+    const hasQuestion =
+      !settings.workday.answered || unansweredSessionId !== null || retention.ask;
+    if (hasQuestion) panelWindow.open();
   };
   if (companion.webContents.isLoading()) {
     companion.webContents.once("did-finish-load", showCompanion);
@@ -213,9 +217,9 @@ async function start(config: Config): Promise<void> {
 
   function connectPages(): void {
     const describe = (channel: string, error: unknown): string => {
-      const known = explainPanelError(channel, error);
+      const known = describePanelError(channel, error, { messages, locale, timeZone });
       if (!known) logger.error("action_failed", { channel, ...describeError(error) });
-      return messages.errors[known ?? "failed"];
+      return known ?? messages.errors.failed;
     };
     // A new menu each time: the size depends on the monitor.
     const createMenu = () =>
@@ -234,6 +238,35 @@ async function start(config: Config): Promise<void> {
         { type: "separator" },
         { label: messages.quit, click: () => app.quit() },
       ]);
+
+    const saveCsv = createCsvSaver({
+      choosePath: async (name) => {
+        const choice = {
+          defaultPath: join(app.getPath("documents"), name),
+          filters: [{ name: "CSV", extensions: ["csv"] }],
+        };
+        const parent = panelWindow.window();
+        const { canceled, filePath } = await (parent
+          ? dialog.showSaveDialog(parent, choice)
+          : dialog.showSaveDialog(choice));
+        return canceled || !filePath ? null : filePath;
+      },
+      askReplace: async (name) => {
+        const { message, replace, cancel } = messages.fileExists;
+        const question = {
+          type: "warning" as const,
+          message: message(name),
+          buttons: [cancel, replace],
+          defaultId: 0,
+          cancelId: 0,
+        };
+        const parent = panelWindow.window();
+        const { response } = await (parent
+          ? dialog.showMessageBox(parent, question)
+          : dialog.showMessageBox(question));
+        return response === 1;
+      },
+    });
 
     async function changeSize(scale: Scale): Promise<void> {
       try {
@@ -270,6 +303,8 @@ async function start(config: Config): Promise<void> {
         messages,
         timeZone,
         unansweredSessionId,
+        dataFolder: config.dataDir,
+        saveCsv,
         fit: panelWindow.fit,
         setWide: panelWindow.setWide,
         close: panelWindow.close,
