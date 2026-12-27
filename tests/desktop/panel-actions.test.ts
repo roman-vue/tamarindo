@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createAiClients } from "../../src/desktop/ai-clients/ai-clients.ts";
 import { ApiError, createApiClient } from "../../src/desktop/api-client.ts";
 import type { IpcEvent } from "../../src/desktop/ipc.ts";
 import { handleActions } from "../../src/desktop/ipc.ts";
@@ -25,12 +26,25 @@ async function setup({ unansweredSessionId = null as number | null } = {}) {
   const close = vi.fn();
   const saveCsv = vi.fn(async (_name: string, _text: string) => true);
   const handlers = new Map<string, (event: IpcEvent, input?: unknown) => Promise<any>>();
+  const api = createApiClient(server.port, server.token);
+  const copyText = vi.fn();
+  // Without a PATH and with an empty home, it finds no program of this computer.
+  const ai = createAiClients({
+    name: "tamarindo",
+    url: `http://127.0.0.1:${server.port}/mcp`,
+    tokenFile: async () => (await api.mcpAccess()).tokenFile,
+    env: {},
+    home: server.dataDir,
+    cwd: server.dataDir,
+  });
   const connect = (sessionId: number | null) =>
     handleActions({
       ipc: { handle: (channel, listener) => void handlers.set(channel, listener as never) },
       page: { url: PAGE, contentsId: () => 1 },
       actions: createPanelActions({
-        api: createApiClient(server.port, server.token),
+        api,
+        ai,
+        copyText,
         locale: "en",
         messages,
         timeZone: TIME_ZONE,
@@ -57,6 +71,7 @@ async function setup({ unansweredSessionId = null as number | null } = {}) {
     fit,
     close,
     saveCsv,
+    copyText,
     setTime: (iso: string) => {
       now = new Date(iso);
     },
@@ -515,4 +530,35 @@ it.each([0, -1, 1.5, 10_001, "300", null])("does not fit a height of %j", async 
   const { call, fit } = await setup();
   expect((await call("fit", height)).ok).toBe(false);
   expect(fit).not.toHaveBeenCalled();
+});
+
+describe("AI connections", () => {
+  it("copies only its own steps, without the token", async () => {
+    const { call, copyText, server } = await setup();
+    const { data } = await call("ai-steps", "codex");
+    expect(await call("copy-ai-step", { client: "codex", step: 0 })).toEqual(DONE);
+    expect(copyText.mock.calls).toEqual([[data[0].code]]);
+    expect(data[0].code).toContain(server.dataDir);
+    expect(data[0].code).not.toContain(server.mcpToken);
+    for (const input of [{ client: "codex", step: 9 }, { client: "x", step: 0 }, "text"]) {
+      expect((await call("copy-ai-step", input)).ok).toBe(false);
+    }
+    expect(copyText).toHaveBeenCalledTimes(1);
+  });
+
+  it("explains why it cannot connect", async () => {
+    const { call } = await setup();
+    expect(await call("plan-ai", "connect")).toEqual(failed("aiNotReady"));
+    expect(await call("confirm-ai", 1)).toEqual(failed("aiChanged"));
+  });
+
+  it("changes the token without showing it", async () => {
+    const { call, server, load } = await setup();
+    expect(await call("change-ai-token")).toEqual(DONE);
+    const response = await server.send("POST", "/mcp", {
+      headers: { authorization: `Bearer ${server.mcpToken}` },
+    });
+    expect(response.status).toBe(401);
+    expect(JSON.stringify(await load())).not.toContain("mcp-token");
+  });
 });

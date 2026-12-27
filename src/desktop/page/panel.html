@@ -59,6 +59,41 @@
           </label>
           <p class="quiet note"><span data-text="aboutCopies"></span> <span data-folder></span></p>
         </section>
+        <section>
+          <button id="open-ai" data-text="aiTitle"></button>
+        </section>
+      </main>
+
+      <main id="view-ai" hidden>
+        <div class="row title">
+          <h2 data-text="aiTitle"></h2>
+          <button id="ai-back" class="small" data-text="back"></button>
+        </div>
+        <div id="ai-home">
+          <p data-text="aiExplain"></p>
+          <ul id="ai-clients"></ul>
+          <p id="ai-last-used" class="quiet"></p>
+          <button id="ai-change-token" data-text="aiChangeToken"></button>
+        </div>
+        <div id="ai-confirm" hidden>
+          <h2 id="ai-confirm-title"></h2>
+          <p id="ai-confirm-text"></p>
+          <div id="ai-details">
+            <p data-text="aiWillRun"></p>
+            <div id="ai-commands"></div>
+            <p class="quiet note"><span data-text="aiTokenFile"></span> <span id="ai-token-file"></span></p>
+          </div>
+          <div class="row">
+            <button id="ai-accept"></button>
+            <button id="ai-cancel" class="primary" data-text="cancel"></button>
+          </div>
+        </div>
+        <div id="ai-steps" hidden>
+          <h2 id="ai-steps-title"></h2>
+          <p id="ai-steps-existing" data-text="aiStepsExisting"></p>
+          <ol id="ai-step-list"></ol>
+          <button id="ai-steps-back" data-text="back"></button>
+        </div>
       </main>
 
       <main id="view-retention" hidden>

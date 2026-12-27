@@ -479,3 +479,41 @@ legend {
 #finish-time {
   margin-bottom: 10px;
 }
+
+#ai-clients,
+#ai-step-list {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+#ai-clients li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+#ai-clients p {
+  margin-bottom: 6px;
+}
+
+#ai-clients .actions {
+  justify-content: flex-start;
+}
+
+#ai-step-list li {
+  margin-bottom: 12px;
+}
+
+pre {
+  max-height: 150px;
+  margin: 0 0 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  user-select: text;
+}

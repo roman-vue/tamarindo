@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { request, type OutgoingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -43,7 +43,9 @@ export async function startTestServer(options: Partial<ServerOptions> = {}) {
   });
   onTestFinished(() => server.close());
   const token = readFileSync(join(dataDir, "token"), "utf8");
-  const mcpToken = readFileSync(join(dataDir, "mcp-token"), "utf8");
+  // Its name changes with each change of token.
+  const mcpFile = readdirSync(dataDir).find((file) => file.startsWith("mcp-token"))!;
+  const mcpToken = readFileSync(join(dataDir, mcpFile), "utf8");
 
   return {
     ...server,

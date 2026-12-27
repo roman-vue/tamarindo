@@ -14,12 +14,13 @@ export async function loadPanelData(
   api: ApiClient,
   { timeZone, now, unansweredSessionId }: PanelContext,
 ): Promise<Omit<PanelData, "locale" | "texts" | "draft" | "editDraft" | "dataFolder">> {
-  const [state, settings, schedule, routines, retention] = await Promise.all([
+  const [state, settings, schedule, routines, retention, access] = await Promise.all([
     api.state(),
     api.settings(),
     api.schedule(),
     api.routines(),
     api.retention(),
+    api.mcpAccess(),
   ]);
   const { enabled, session } = state.workday;
 
@@ -34,6 +35,7 @@ export async function loadPanelData(
     routine: state.routine,
     routines,
     retention,
+    aiLastUsedAt: access.lastUsedAt,
     workday: {
       enabled,
       session,

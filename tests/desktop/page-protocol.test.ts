@@ -73,6 +73,7 @@ it("never writes HTML from a script", () => {
     "routines-view.ts",
     "history-view.ts",
     "retention-view.ts",
+    "ai-view.ts",
   ]) {
     const source = readFileSync(join("src/desktop/page", script), "utf8");
     expect(source).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/);

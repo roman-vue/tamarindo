@@ -10,8 +10,10 @@ import type { SummaryService } from "../core/summary.ts";
 import type { WorkdayService } from "../core/workday.ts";
 import { createErrorHandler, HttpError, routeNotFound } from "./errors.ts";
 import type { Logger } from "./logger.ts";
+import type { McpAccess } from "./mcp-access.ts";
 import { createCompanionRoutes } from "./routes/companion.ts";
 import { createHistoryRoutes } from "./routes/history.ts";
+import { createMcpAccessRoutes } from "./routes/mcp-access.ts";
 import { createNotesRoutes } from "./routes/notes.ts";
 import { createOverviewRoutes } from "./routes/overview.ts";
 import { createPomodorosRoutes } from "./routes/pomodoros.ts";
@@ -33,7 +35,7 @@ export interface AppOptions {
   retention: RetentionService;
   mcp: RequestHandler;
   token: string;
-  mcpToken: string;
+  mcpAccess: McpAccess;
   allowedOrigins: readonly string[];
   logger: Logger;
 }
@@ -52,9 +54,9 @@ export function createApp(options: AppOptions): Express {
 
   const readJson = [requireJson, express.json({ limit: BODY_LIMIT_BYTES })];
   // Before the API token: this route only accepts its own, and always answers.
-  app.all("/mcp", requireToken(options.mcpToken), readJson, options.mcp);
+  app.all("/mcp", requireToken(options.mcpAccess.token), readJson, options.mcp);
 
-  app.use(requireToken(options.token));
+  app.use(requireToken(() => options.token));
   app.use(readJson);
 
   // Mounted without a prefix, so the log always has the full route pattern.
@@ -65,6 +67,7 @@ export function createApp(options: AppOptions): Express {
   app.use(createOverviewRoutes(options.state, options.summary));
   app.use(createCompanionRoutes(options.companion));
   app.use(createHistoryRoutes(options.history, options.workday, options.retention));
+  app.use(createMcpAccessRoutes(options.mcpAccess));
 
   app.use(routeNotFound);
   app.use(createErrorHandler(options.logger));

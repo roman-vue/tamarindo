@@ -5,6 +5,7 @@ import { RETENTION_WEEKS } from "../core/retention.ts";
 import { addDays, localDateOf, startOfWeek } from "../core/time-zone.ts";
 import { SESSION_KINDS, type DateRange } from "../core/workday.ts";
 import { retentionBody, routineBody, scheduleBody, seenStepBody } from "../server/validation.ts";
+import { AiClientError, type AiClients } from "./ai-clients/ai-clients.ts";
 import { ApiError, type ApiClient } from "./api-client.ts";
 import { action, type Action } from "./ipc.ts";
 import type { Messages, PanelErrors } from "./messages.ts";
@@ -26,6 +27,9 @@ const MAX_TASK_LENGTH = 200;
 
 export interface PanelActionsOptions {
   api: ApiClient;
+  ai: AiClients;
+  /** Puts it in the clipboard. */
+  copyText(text: string): void;
   locale: string;
   messages: Messages;
   timeZone: string;
@@ -42,7 +46,7 @@ export interface PanelActionsOptions {
 
 /** One action for each thing that the panel can do. The rules are in the server. */
 export function createPanelActions(options: PanelActionsOptions): Record<string, Action> {
-  const { api, locale, messages, timeZone, now = () => new Date() } = options;
+  const { api, ai, locale, messages, timeZone, now = () => new Date() } = options;
   const nothing = z.undefined();
   const noteId = z.int().positive();
   const noteText = z.string().max(MAX_NOTE_LENGTH);
@@ -50,6 +54,7 @@ export function createPanelActions(options: PanelActionsOptions): Record<string,
   const routineId = z.int().positive();
   const sessionId = z.int().positive();
   const weeks = z.literal([...RETENTION_WEEKS]);
+  const aiClient = z.enum(["claude-code", "opencode", "codex"]);
   const { schedule } = scheduleBody.shape;
   // Outlives the panel window, but never reaches the disk.
   let draft = "";
@@ -233,6 +238,24 @@ export function createPanelActions(options: PanelActionsOptions): Record<string,
       await api.postponeRetention();
     }),
 
+    "panel:load-ai": action(nothing, () => ai.list()),
+    "panel:plan-ai": action(z.enum(["connect", "disconnect"]), (change) => ai.plan(change)),
+    "panel:confirm-ai": action(z.int().positive(), (planId) => ai.confirm(planId)),
+    "panel:test-ai": action(aiClient, (client) => ai.test(client)),
+    "panel:ai-steps": action(aiClient, (client) => ai.steps(client)),
+    "panel:copy-ai-step": action(
+      z.strictObject({ client: aiClient, step: z.int().min(0).max(10) }),
+      async ({ client, step }) => {
+        // The page chooses the step, not the text.
+        const code = (await ai.steps(client))[step]?.code;
+        if (!code) throw new Error("This step has nothing to copy");
+        options.copyText(code);
+      },
+    ),
+    "panel:change-ai-token": action(nothing, async () => {
+      await api.changeMcpToken();
+    }),
+
     "panel:fit": action(z.int().min(1).max(10_000), options.fit),
     "panel:set-wide": action(z.boolean(), options.setWide),
     "panel:close": action(nothing, options.close),
@@ -281,6 +304,7 @@ const MISSING: Record<string, keyof PanelErrors> = {
 /** Null when the problem is not the user's, so it is worth a line in the log. */
 export function explainPanelError(channel: string, error: unknown): keyof PanelErrors | null {
   if (error instanceof z.ZodError) return INVALID[channel] ?? null;
+  if (error instanceof AiClientError) return error.problem;
   if (!(error instanceof ApiError)) return null;
   if (error.code === "VALIDATION_ERROR") return INVALID[channel] ?? null;
   if (error.code === "CONFLICT") return CONFLICTS[channel] ?? null;

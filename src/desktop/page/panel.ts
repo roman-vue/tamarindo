@@ -9,6 +9,7 @@ import type {
   PanelView,
   Result,
 } from "../panel-contract.ts";
+import { createAiView, type AiView } from "./ai-view.ts";
 import { createCountdown } from "./countdown.ts";
 import { describeOvertime, formatCountdown, toLocalInput } from "./format.ts";
 import { createHistoryView, type HistoryView } from "./history-view.ts";
@@ -24,7 +25,7 @@ declare global {
   }
 }
 
-type View = PanelView | "settings" | "notes" | "routines" | "history";
+type View = PanelView | "settings" | "notes" | "routines" | "history" | "ai";
 
 const SEARCH_DELAY_MS = 150;
 const VIEWS: readonly View[] = [
@@ -35,11 +36,18 @@ const VIEWS: readonly View[] = [
   "notes",
   "routines",
   "history",
+  "ai",
   "main",
 ];
 /** These stay open until the user leaves them. */
-const KEPT_OPEN: readonly (View | undefined)[] = ["settings", "notes", "routines", "history"];
-const WIDE: readonly (View | undefined)[] = ["notes", "history"];
+const KEPT_OPEN: readonly (View | undefined)[] = [
+  "settings",
+  "notes",
+  "routines",
+  "history",
+  "ai",
+];
+const WIDE: readonly (View | undefined)[] = ["notes", "history", "ai"];
 const FIRST_FIELD: Record<View, string> = {
   welcome: "welcome-no",
   finish: "finish-time",
@@ -48,6 +56,7 @@ const FIRST_FIELD: Record<View, string> = {
   notes: "search-all",
   routines: "new-routine",
   history: "open-export",
+  ai: "ai-back",
   main: "note",
 };
 
@@ -59,6 +68,7 @@ let notesView: NotesView;
 let routinesView: RoutinesView;
 let historyView: HistoryView;
 let retentionView: RetentionView;
+let aiView: AiView;
 let unsavedEdit: EditDraft | null = null;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 let lastSearch = 0;
@@ -152,6 +162,32 @@ async function start(): Promise<void> {
       showQuestion: (visible) => show(visible ? "retention" : "settings"),
       reload,
     });
+    aiView = createAiView({
+      elements: {
+        home: element("ai-home"),
+        list: element("ai-clients"),
+        lastUsed: element("ai-last-used"),
+        changeToken: element<HTMLButtonElement>("ai-change-token"),
+        confirm: element("ai-confirm"),
+        confirmTitle: element("ai-confirm-title"),
+        confirmText: element("ai-confirm-text"),
+        details: element("ai-details"),
+        commands: element("ai-commands"),
+        tokenFile: element("ai-token-file"),
+        accept: element<HTMLButtonElement>("ai-accept"),
+        cancel: element<HTMLButtonElement>("ai-cancel"),
+        steps: element("ai-steps"),
+        stepsTitle: element("ai-steps-title"),
+        stepsExisting: element("ai-steps-existing"),
+        stepList: element("ai-step-list"),
+        leaveSteps: element<HTMLButtonElement>("ai-steps-back"),
+      },
+      panel,
+      locale: data.locale,
+      texts: data.texts,
+      run,
+      showMessage,
+    });
     note.value = data.draft;
     unsavedEdit = data.editDraft;
     await showNotes();
@@ -179,6 +215,7 @@ async function reload(): Promise<void> {
 
 function render(): void {
   retentionView.write(data.retention, data.dataFolder);
+  aiView.writeLastUse(data.aiLastUsedAt);
   if (!KEPT_OPEN.includes(view) && !retentionView.isAsking()) show(data.view);
   // The questions at the start of the app go first.
   if (unsavedEdit && view === "main") {
@@ -367,7 +404,7 @@ function listen(): void {
   onClick("close", () => panel.close());
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
-    const views = [notesView, routinesView, historyView, retentionView];
+    const views = [notesView, routinesView, historyView, retentionView, aiView];
     if (views.some((open) => open?.cancelEditing())) return;
     void leave();
   });
@@ -469,6 +506,12 @@ function listen(): void {
     historyView.cancelEditing();
     show(data.view);
   });
+
+  onClick("open-ai", () => {
+    show("ai");
+    return aiView.open();
+  });
+  onClick("ai-back", () => show("settings"));
 
   onClick("open-settings", () => show("settings"));
   onClick("settings-back", () => show(data.view));

@@ -26,6 +26,46 @@ export interface ListedNote extends PanelNote {
   date: string;
 }
 
+export type AiClientId = "claude-code" | "opencode" | "codex";
+
+/** "found" was not tried. "other" does not work with this Tamarindo. */
+export type AiConnectionState = "none" | "found" | "working" | "other" | "unknown";
+
+export interface AiClient {
+  id: AiClientId;
+  name: string;
+  installed: boolean;
+  connection: AiConnectionState;
+  /** False when the user has to follow the steps. */
+  canConnect: boolean;
+}
+
+/** What will run if the user says yes. */
+export interface AiPlan {
+  id: number;
+  action: "connect" | "disconnect";
+  connectionName: string;
+  /** There is already one with that name. */
+  replaces: boolean;
+  currentUrl: string | null;
+  commands: string[];
+  /** Only where the token is, never the token. */
+  tokenFile: string;
+}
+
+export interface AiTest {
+  /** Null if Tamarindo did not answer. */
+  tools: number | null;
+  /** What the program itself says. "unchecked" when it cannot say it. */
+  client: "connected" | "failed" | "missing" | "unchecked";
+}
+
+export interface AiStep {
+  text: `aiStep${string}` & keyof PanelTexts;
+  /** For the user to copy. */
+  code: string | null;
+}
+
 /** What the user wrote in a note, and did not save yet. */
 export interface EditDraft {
   id: number;
@@ -74,6 +114,7 @@ export interface PanelData {
   retention: RetentionStatus;
   /** Where the database and its copies are. */
   dataFolder: string;
+  aiLastUsedAt: string | null;
   /** Only for the "finish" view: when the open session probably ended. */
   suggestedEnd: string | null;
 }
@@ -121,12 +162,25 @@ export interface PanelBridge {
   previewRetention(weeks: RetentionWeeks): Promise<Result<ExpiredHistory | null>>;
   chooseRetention(input: { weeks: RetentionWeeks; seen?: SeenExpired }): Promise<Result>;
   postponeRetention(): Promise<Result>;
+  loadAi(): Promise<Result<AiClient[]>>;
+  /** Changes nothing. */
+  planAi(action: AiPlan["action"]): Promise<Result<AiPlan>>;
+  /** Runs the plan that the user saw. */
+  confirmAi(planId: number): Promise<Result>;
+  testAi(client: AiClientId): Promise<Result<AiTest>>;
+  aiSteps(client: AiClientId): Promise<Result<AiStep[]>>;
+  copyAiStep(input: { client: AiClientId; step: number }): Promise<Result>;
+  /** Cuts off every AI. */
+  changeAiToken(): Promise<Result>;
   /** Tells the height that the content needs. */
   fit(height: number): Promise<Result>;
   setWide(wide: boolean): Promise<Result>;
   close(): Promise<Result>;
-  onChange(listener: (change: Change) => void): void;
+  onChange(listener: (change: PanelChange) => void): void;
 }
+
+/** Something to show again. An AI that only reads changes nothing else. */
+export type PanelChange = Change | "ai_used";
 
 export interface PanelTexts {
   settings: string;
@@ -251,4 +305,54 @@ export interface PanelTexts {
   confirmRetention: string;
   notNow: string;
   historyDeleted: string;
+  aiTitle: string;
+  aiExplain: string;
+  aiChecking: string;
+  aiNotInstalled: string;
+  aiNotConnected: string;
+  aiFound: string;
+  aiWorking: string;
+  aiOther: string;
+  aiUnknown: string;
+  aiConnect: string;
+  aiReplace: string;
+  aiDisconnect: string;
+  aiTest: string;
+  aiSteps: string;
+  aiConnectTitle: string;
+  aiReplaceTitle: string;
+  aiDisconnectTitle: string;
+  /** Has {name}. */
+  aiAlreadyThere: string;
+  aiWillRun: string;
+  aiTokenFile: string;
+  aiConnected: string;
+  aiDisconnected: string;
+  aiLastUsed: string;
+  today: string;
+  never: string;
+  aiChangeToken: string;
+  aiChangeTitle: string;
+  aiChangeText: string;
+  aiTokenChanged: string;
+  /** Has {client} and {tools}. */
+  aiTestConnected: string;
+  /** Has {client}. */
+  aiTestFailed: string;
+  /** Has {client}. */
+  aiTestMissing: string;
+  /** Has {client} and {tools}. */
+  aiTestUnchecked: string;
+  aiTestNoAnswer: string;
+  aiStepsTitle: string;
+  aiStepsExisting: string;
+  aiStepRemoveOld: string;
+  aiStepAdd: string;
+  aiStepAddFromHome: string;
+  aiStepOpenCodeFile: string;
+  aiStepDeleteEntry: string;
+  aiStepCodexFile: string;
+  aiStepRemove: string;
+  copy: string;
+  copied: string;
 }

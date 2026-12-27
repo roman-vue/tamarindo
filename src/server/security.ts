@@ -24,11 +24,11 @@ export function checkOrigin(allowedOrigins: readonly string[]): RequestHandler {
   };
 }
 
-export function requireToken(token: string): RequestHandler {
-  const expected = digest(token);
+/** A function, because the token of the MCP can change while the app is open. */
+export function requireToken(token: () => string): RequestHandler {
   return (req, res, next) => {
     const given = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? "")?.[1] ?? "";
-    if (!timingSafeEqual(digest(given), expected)) {
+    if (!timingSafeEqual(digest(given), digest(token()))) {
       res.set("WWW-Authenticate", "Bearer");
       throw new HttpError(401, "UNAUTHORIZED", "Missing or invalid token");
     }

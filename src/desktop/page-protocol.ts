@@ -34,6 +34,8 @@ const FILES: Record<string, { path: string; type: string }> = {
   "/panel.html": pageFile("panel.html", HTML),
   "/panel.css": pageFile("panel.css", CSS),
   "/panel.js": scriptFile("panel.js"),
+  "/ai-text.js": scriptFile("ai-text.js"),
+  "/ai-view.js": scriptFile("ai-view.js"),
   "/countdown.js": scriptFile("countdown.js"),
   "/format.js": scriptFile("format.js"),
   "/history-text.js": scriptFile("history-text.js"),

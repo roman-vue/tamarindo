@@ -20,6 +20,7 @@ import type {
   WorkSessionKind,
 } from "../core/workday.ts";
 import type { Overlap } from "../server/errors.ts";
+import type { McpAccessStatus } from "../server/mcp-access.ts";
 
 const REQUEST_TIMEOUT_MS = 5_000;
 
@@ -89,6 +90,9 @@ export function createApiClient(port: number, token: string) {
     chooseRetention: (input: { weeks: RetentionWeeks; seen?: SeenExpired }) =>
       request<RetentionStatus>("PUT", "/retention", input),
     postponeRetention: () => request<RetentionStatus>("POST", "/retention/postpone"),
+
+    mcpAccess: () => request<McpAccessStatus>("GET", "/mcp-access"),
+    changeMcpToken: () => request<McpAccessStatus>("POST", "/mcp-access/change-token"),
 
     companionSizes: () => request<CompanionSizes>("GET", "/companion/sizes"),
     saveCompanionSize: (display: string, scale: Scale) =>

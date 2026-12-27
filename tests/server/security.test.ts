@@ -26,6 +26,8 @@ const PROTECTED_ROUTES = [
   ["GET", "/overtime"],
   ["GET", "/state"],
   ["GET", "/summary"],
+  ["GET", "/mcp-access"],
+  ["POST", "/mcp-access/change-token"],
   // Without a token, nobody can find out which routes exist.
   ["GET", "/unknown"],
 ] as const;

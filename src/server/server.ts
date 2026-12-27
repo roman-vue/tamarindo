@@ -15,6 +15,7 @@ import { createRoutinesService } from "../core/routines.ts";
 import { createStateService } from "../core/state.ts";
 import { createSummaryService } from "../core/summary.ts";
 import { createWorkdayService } from "../core/workday.ts";
+import { createAiUseRepository } from "../db/ai-use-repository.ts";
 import { createCompanionRepository } from "../db/companion-repository.ts";
 import { openDatabase } from "../db/database.ts";
 import { createNotesRepository } from "../db/notes-repository.ts";
@@ -26,6 +27,7 @@ import { createApp } from "./app.ts";
 import type { Config } from "./config.ts";
 import { describeError } from "./errors.ts";
 import type { Logger } from "./logger.ts";
+import { createMcpAccess } from "./mcp-access.ts";
 import { createMcpRoute } from "./mcp.ts";
 import { loadToken } from "./token.ts";
 
@@ -39,6 +41,8 @@ export interface ServerOptions extends Config {
   clock?: Clock;
   /** Tells the process that runs the server about every saved change. */
   onChange?: OnChange;
+  /** Tells it that an AI used a tool, at most once a minute. */
+  onAiUse?: () => void;
   /** How long to wait for active requests when closing. */
   graceMs?: number;
   /** How often to look for old history. The app may stay open for weeks. */
@@ -68,8 +72,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     // No await from here on, so no request can arrive before the app is ready.
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     const token = loadToken(dataDir);
-    const mcpToken = loadToken(dataDir, "mcp-token");
     db = openPrivateDatabase(join(dataDir, "tamarindo.db"), clock);
+    const mcpAccess = createMcpAccess({
+      dataDir,
+      repository: createAiUseRepository(db),
+      clock,
+      onUse: options.onAiUse,
+    });
     const notes = createNotesService(createNotesRepository(db), clock, onChange);
     const routines = createRoutinesService(createRoutinesRepository(db), onChange);
     const pomodoros = createPomodorosService(
@@ -101,9 +110,9 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       companion,
       routines,
       history,
-      mcp: createMcpRoute({ ...services, timeZone, logger }),
+      mcp: createMcpRoute({ ...services, access: mcpAccess, timeZone, logger }),
       token,
-      mcpToken,
+      mcpAccess,
       allowedOrigins: options.allowedOrigins,
       logger,
     });

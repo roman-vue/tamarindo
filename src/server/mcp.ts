@@ -9,6 +9,7 @@ import type { SummaryService } from "../core/summary.ts";
 import type { WorkdayService } from "../core/workday.ts";
 import { describeError, toHttpError } from "./errors.ts";
 import type { Logger } from "./logger.ts";
+import type { McpAccess } from "./mcp-access.ts";
 import {
   createNoteBody,
   noInput,
@@ -32,6 +33,7 @@ export interface McpOptions {
   state: StateService;
   summary: SummaryService;
   retention: RetentionService;
+  access: Pick<McpAccess, "recordUse">;
   timeZone: string;
   logger: Logger;
 }
@@ -46,7 +48,8 @@ export function createMcpRoute(options: McpOptions): RequestHandler {
 }
 
 function createToolServer(options: McpOptions): McpServer {
-  const { notes, pomodoros, workday, state, summary, retention, timeZone, logger } = options;
+  const { notes, pomodoros, workday, state, summary, retention, access, timeZone, logger } =
+    options;
   const server = new McpServer(SERVER_INFO, {
     // Without change notices, no client keeps a stream open and delays the shutdown.
     capabilities: { tools: { listChanged: false } },
@@ -69,6 +72,8 @@ function createToolServer(options: McpOptions): McpServer {
   // unexpected one may quote private data.
   function answer(action: () => object): CallToolResult {
     try {
+      // Here and not in the route: listing the tools is not using them.
+      access.recordUse();
       return { content: [{ type: "text", text: JSON.stringify(action()) }] };
     } catch (error) {
       const known = toHttpError(error);

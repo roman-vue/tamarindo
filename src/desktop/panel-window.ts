@@ -1,5 +1,5 @@
 import { BrowserWindow, screen } from "electron";
-import type { Change } from "../core/changes.ts";
+import type { PanelChange } from "./panel-contract.ts";
 import { PAGE_URL } from "./page-protocol.ts";
 import { placePanel, type Rect } from "./placement.ts";
 import { floatingWindow, workAreaOf } from "./window.ts";
@@ -81,7 +81,7 @@ export function createPanelWindow(options: {
       width = wide ? WIDE_PANEL_WIDTH : PANEL_WIDTH;
       place();
     },
-    notifyChange(change: Change): void {
+    notifyChange(change: PanelChange): void {
       window?.webContents.send("panel:changed", change);
     },
     bounds(): Rect | undefined {

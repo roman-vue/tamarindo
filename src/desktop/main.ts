@@ -1,7 +1,9 @@
 import { mkdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   app,
+  clipboard,
   dialog,
   ipcMain,
   Menu,
@@ -21,6 +23,7 @@ import { describeError } from "../server/errors.ts";
 import { createLogger } from "../server/logger.ts";
 import { startServer, type RunningServer } from "../server/server.ts";
 import { loadToken } from "../server/token.ts";
+import { createAiClients } from "./ai-clients/ai-clients.ts";
 import { createApiClient } from "./api-client.ts";
 import { BUBBLE_PAGE, createBubbleWindow } from "./bubble-window.ts";
 import { createCompanionSize } from "./companion-size.ts";
@@ -101,6 +104,7 @@ async function start(config: Config): Promise<void> {
       void poller?.refresh(change);
       panel?.notifyChange(change);
     },
+    onAiUse: () => panel?.notifyChange("ai_used"),
   });
   if (quitting) return;
   const api = createApiClient(server.port, loadToken(config.dataDir));
@@ -268,6 +272,17 @@ async function start(config: Config): Promise<void> {
       },
     });
 
+    const ai = createAiClients({
+      name: dev ? "tamarindo-dev" : "tamarindo",
+      url: `http://127.0.0.1:${server!.port}/mcp`,
+      tokenFile: async () => (await api.mcpAccess()).tokenFile,
+      env: process.env,
+      home: homedir(),
+      cwd: config.dataDir,
+      onFailure: (program, action, exitCode) =>
+        logger.error("ai_command_failed", { program, action, exitCode }),
+    });
+
     async function changeSize(scale: Scale): Promise<void> {
       try {
         await companionSize.choose(scale);
@@ -299,6 +314,8 @@ async function start(config: Config): Promise<void> {
       page: { url: PANEL_PAGE, contentsId: panelWindow.contentsId },
       actions: createPanelActions({
         api,
+        ai,
+        copyText: (text) => clipboard.writeText(text),
         locale,
         messages,
         timeZone,
