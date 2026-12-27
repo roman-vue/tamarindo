@@ -1,11 +1,10 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_LANGUAGE, findLanguage, type Language } from "../core/language.ts";
+import { DEFAULT_LANGUAGE, findLanguage, languageOf, type Language } from "../core/language.ts";
 
 /** Keeps the country of the system when it speaks the same language: it changes the dates. */
 export function chooseLocale(language: Language, systemLocale: string): string {
-  const system = /^es\b/i.test(systemLocale) ? "es" : "en";
-  const wanted = language === "automatic" ? system : language;
+  const wanted = language === "automatic" ? languageOf(systemLocale) : language;
   return new RegExp(`^${wanted}\\b`, "i").test(systemLocale) ? systemLocale : wanted;
 }
 

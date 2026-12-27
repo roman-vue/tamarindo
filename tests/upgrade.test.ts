@@ -130,6 +130,14 @@ describe.each(VERSIONS)("upgrading a version %d database", (version) => {
     expect(pomodoros.lastFinished()?.id).toBe(5);
   });
 
+  it("never renames a routine that exists, also with the app in English", () => {
+    const { path } = createOldDatabase(version);
+    const db = openDatabase(path, undefined, "en");
+    const names = createRoutinesRepository(db).list().map(({ name }) => name);
+    db.close();
+    expect(names).toEqual(["Programar", "Estudiar", "Rápido"]);
+  });
+
   it("upgrades once: a deleted routine does not come back", () => {
     const { folder, path, db } = upgrade();
     createRoutinesService(createRoutinesRepository(db)).remove(1);

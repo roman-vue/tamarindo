@@ -398,7 +398,7 @@ legend {
 
 .day {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 100px 100px;
+  grid-template-columns: minmax(0, 1fr) 92px 92px;
   align-items: center;
   gap: 8px;
   margin-bottom: 6px;

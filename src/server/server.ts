@@ -41,6 +41,8 @@ const RETENTION_CHECK_MS = 60 * 60_000;
 
 export interface ServerOptions extends Config {
   timeZone: string;
+  /** For the example routines of a new database. Default: Spanish. */
+  language?: "es" | "en";
   logger: Logger;
   clock?: Clock;
   /** Tells the process that runs the server about every saved change. */
@@ -76,7 +78,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     // No await from here on, so no request can arrive before the app is ready.
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     const token = loadToken(dataDir);
-    db = openPrivateDatabase(join(dataDir, "tamarindo.db"), clock);
+    db = openPrivateDatabase(join(dataDir, "tamarindo.db"), clock, options.language);
     const mcpAccess = createMcpAccess({
       dataDir,
       repository: createAiUseRepository(db),
@@ -166,7 +168,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 }
 
 // SQLite would create the file with the default permissions.
-function openPrivateDatabase(path: string, clock?: Clock): DatabaseSync {
+function openPrivateDatabase(path: string, clock?: Clock, language?: "es" | "en"): DatabaseSync {
   closeSync(openSync(path, "a", 0o600));
-  return openDatabase(path, clock);
+  return openDatabase(path, clock, language);
 }

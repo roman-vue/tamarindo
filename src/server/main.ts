@@ -1,3 +1,4 @@
+import { languageOf } from "../core/language.ts";
 import { readConfig } from "./config.ts";
 import { createLogger } from "./logger.ts";
 import { startServer } from "./server.ts";
@@ -5,9 +6,11 @@ import { startServer } from "./server.ts";
 const logger = createLogger();
 
 try {
+  const { locale, timeZone } = Intl.DateTimeFormat().resolvedOptions();
   const server = await startServer({
     ...readConfig({ env: process.env, dev: process.argv.includes("--dev") }),
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timeZone,
+    language: languageOf(locale),
     logger,
   });
   // Not "once": npm and the watcher may repeat the signal, and a second one

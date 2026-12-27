@@ -49,6 +49,7 @@ const FILES: Record<string, { path: string; type: string }> = {
   "/task-text.js": scriptFile("task-text.js"),
   "/tasks-view.js": scriptFile("tasks-view.js"),
   "/schedule-form.js": scriptFile("schedule-form.js"),
+  "/workday-change.js": scriptFile("workday-change.js"),
   "/bubble.html": pageFile("bubble.html", HTML),
   "/bubble.css": pageFile("bubble.css", CSS),
   "/bubble.js": scriptFile("bubble.js"),

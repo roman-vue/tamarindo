@@ -37,7 +37,10 @@
       </main>
 
       <main id="view-settings" hidden>
-        <h2 data-text="settingsTitle"></h2>
+        <div class="row title">
+          <h2 data-text="settingsTitle"></h2>
+          <button id="settings-back" class="small" data-text="back"></button>
+        </div>
         <form id="settings-form" novalidate>
           <label class="check">
             <input id="track-workday" type="checkbox" />
@@ -47,9 +50,8 @@
             <legend data-text="scheduleHelp"></legend>
             <div id="schedule-days"></div>
           </fieldset>
-          <div class="row">
+          <div id="workday-save" class="row" hidden>
             <button class="primary" data-text="save"></button>
-            <button id="settings-back" type="button" data-text="back"></button>
           </div>
         </form>
         <section>

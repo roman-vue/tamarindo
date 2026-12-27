@@ -6,6 +6,11 @@ export const LANGUAGES = ["automatic", "es", "en"] as const;
 export type Language = (typeof LANGUAGES)[number];
 export const DEFAULT_LANGUAGE: Language = "automatic";
 
+/** What the app speaks in a system with this locale: English, unless it is Spanish. */
+export function languageOf(locale: string): "es" | "en" {
+  return /^es\b/i.test(locale) ? "es" : "en";
+}
+
 export interface LanguageRepository {
   read(): string | null;
   save(language: Language): void;

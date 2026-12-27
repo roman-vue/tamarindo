@@ -222,3 +222,8 @@ describe("the AI", () => {
     expect(await mcp.call("day_summary")).not.toHaveProperty(field);
   });
 });
+
+it("keeps 8 weeks of history in a new database", async () => {
+  const { send } = await startTestServer();
+  expect((await send("GET", "/retention")).body.data).toMatchObject({ weeks: 8, waiting: null });
+});

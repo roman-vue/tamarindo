@@ -21,6 +21,7 @@ import { createRoutinesView, type RoutinesView } from "./routines-view.ts";
 import { createScheduleForm, type ScheduleForm } from "./schedule-form.ts";
 import { describeRoutineName } from "./task-text.ts";
 import { createTasksView, type TasksView } from "./tasks-view.ts";
+import { isWorkdayChanged } from "./workday-change.ts";
 
 declare global {
   interface Window {
@@ -273,6 +274,17 @@ function render(): void {
   renderStart();
   renderPomodoro();
   renderWorkday();
+  renderSave();
+}
+
+function readWorkday() {
+  const enabled = element<HTMLInputElement>("track-workday").checked;
+  return { enabled, schedule: scheduleForm!.read() };
+}
+
+/** The rest of the settings are saved at once, so the button is only for the workday. */
+function renderSave(): void {
+  toggle("workday-save", isWorkdayChanged(data.workday, readWorkday()));
 }
 
 function show(next: View): void {
@@ -287,6 +299,7 @@ function show(next: View): void {
     element<HTMLInputElement>("track-workday").checked = enabled || data.view === "welcome";
     element("schedule").hidden = !enabled && data.view !== "welcome";
     scheduleForm!.write(schedule);
+    renderSave();
   }
   if (next === "finish") {
     const { session } = data.workday;
@@ -534,6 +547,7 @@ function listen(): void {
   element("track-workday").addEventListener("change", (event) => {
     element("schedule").hidden = !(event.target as HTMLInputElement).checked;
   });
+  for (const type of ["input", "change"]) element("settings-form").addEventListener(type, renderSave);
   const language = element<HTMLSelectElement>("language");
   language.addEventListener("change", async () => {
     // The new texts come with the change. After an error, the old choice stays.
@@ -542,6 +556,8 @@ function listen(): void {
   });
   onClick("open-github", (button) => run(button, panel.openGitHub()));
   onSubmit("settings-form", async (button) => {
+    // The Enter key also gets here without the button.
+    if (!isWorkdayChanged(data.workday, readWorkday())) return;
     if (!(await run(button, saveSettings()))) return;
     view = undefined;
     await reload();
@@ -549,13 +565,9 @@ function listen(): void {
 }
 
 function saveSettings(): Promise<Result> {
-  const wanted = element<HTMLInputElement>("track-workday").checked;
-  const { enabled } = data.workday;
-  if (wanted) {
-    const schedule = scheduleForm!.read();
-    return enabled ? panel.saveSchedule(schedule) : panel.enableWorkday(schedule);
-  }
-  return enabled ? panel.disableWorkday() : panel.declineWorkday();
+  const { enabled, schedule } = readWorkday();
+  if (!enabled) return panel.disableWorkday();
+  return data.workday.enabled ? panel.saveSchedule(schedule) : panel.enableWorkday(schedule);
 }
 
 async function startWork(button: HTMLButtonElement, kind: WorkSessionKind | null): Promise<void> {

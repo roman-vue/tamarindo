@@ -26,6 +26,24 @@ it.each([{ language: "fr" }, { language: "" }, { language: 1 }, {}, { language: 
   },
 );
 
+it("creates the example routines in the language of the app, and never renames them", async () => {
+  const namesIn = async (options: Parameters<typeof startTestServer>[0]) => {
+    const server = await startTestServer(options);
+    // Choosing a language later does not touch them either.
+    await server.send("PUT", PATH, { body: { language: "es" } });
+    const { data } = (await server.send("GET", "/routines")).body;
+    await server.close();
+    return { dataDir: server.dataDir, names: data.map(({ name }: { name: string }) => name) };
+  };
+  const english = await namesIn({ language: "en" });
+  expect(english.names).toEqual(["Coding", "Studying", "Quick"]);
+  expect((await namesIn({ dataDir: english.dataDir, language: "es" })).names).toEqual(english.names);
+
+  const spanish = await namesIn({ language: "es" });
+  expect(spanish.names).toEqual(["Programar", "Estudiar", "Rápido"]);
+  expect((await namesIn({ dataDir: spanish.dataDir, language: "en" })).names).toEqual(spanish.names);
+});
+
 it("gives the AI no tool for the language or for opening a page", async () => {
   const mcp = await connectMcp(await startTestServer());
   const { tools } = await mcp.client.listTools();

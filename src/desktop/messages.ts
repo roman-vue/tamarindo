@@ -1,4 +1,5 @@
 import type { CsvFormat } from "../core/history-csv.ts";
+import { languageOf } from "../core/language.ts";
 import { BackupError } from "../db/backup.ts";
 import { DamagedTokenError } from "../server/token.ts";
 import type { Look, OneTime } from "./look.ts";
@@ -654,7 +655,7 @@ const en: Messages = {
 };
 
 export function messagesFor(locale: string): Messages {
-  return /^es\b/i.test(locale) ? es : en;
+  return languageOf(locale) === "es" ? es : en;
 }
 
 export function describeStartError(error: unknown, port: number, messages: Messages): string {

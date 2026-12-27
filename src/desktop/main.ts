@@ -16,6 +16,7 @@ import {
   type BrowserWindow,
 } from "electron";
 import { SCALES, type Scale } from "../core/companion.ts";
+import { languageOf } from "../core/language.ts";
 import type { CurrentState } from "../core/state.ts";
 import { readConfig, type Config } from "../server/config.ts";
 import { describeError } from "../server/errors.ts";
@@ -99,6 +100,8 @@ async function start(config: Config): Promise<void> {
   server = await startServer({
     ...config,
     timeZone,
+    // A new database has no choice yet, so the app is in the language of the system.
+    language: languageOf(app.getLocale()),
     logger,
     // Only a signal: the data always comes from the API.
     onChange: (change) => {
