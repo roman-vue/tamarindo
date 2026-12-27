@@ -14,7 +14,10 @@ export interface ExpiredHistory {
   from: string;
   before: string;
   sessions: number;
+  /** Finished and cancelled: both keep the text of the task. */
   pomodoros: number;
+  /** How many of those pomodoros were cancelled. */
+  cancelled: number;
 }
 
 /** Proves that the user saw exactly this. */
@@ -42,14 +45,15 @@ export interface RetentionSettings {
 export interface RetentionRepository {
   /** Undefined for what was never saved. */
   read(): { [Key in keyof RetentionSettings]: RetentionSettings[Key] | undefined };
-  /** Finished sessions and finished pomodoros that ended before a UTC date. */
-  countFinishedBefore(end: string): {
+  /** Sessions and pomodoros that ended before a UTC date. An active one has no end. */
+  countEndedBefore(end: string): {
     sessions: number;
     pomodoros: number;
+    cancelled: number;
     /** UTC. */
     firstDate: string | null;
   };
-  /** Saves the settings and deletes what countFinishedBefore counts, or does nothing if it fails. */
+  /** Saves the settings and deletes what countEndedBefore counts, or does nothing if it fails. */
   save(settings: Partial<RetentionSettings>, deleteBefore?: string): void;
 }
 
@@ -79,7 +83,7 @@ export function createRetentionService(
   function findExpired(weeks: RetentionWeeks): ExpiredHistory | null {
     if (weeks === null) return null;
     const before = addDays(startOfWeek(today()), -7 * weeks);
-    const { firstDate, ...counts } = repository.countFinishedBefore(toUtc(before));
+    const { firstDate, ...counts } = repository.countEndedBefore(toUtc(before));
     if (firstDate === null) return null;
     return { from: localDateOf(Date.parse(firstDate), timeZone), before, ...counts };
   }
@@ -165,6 +169,7 @@ function isSame(expired: ExpiredHistory, seen: SeenExpired): boolean {
   return (
     expired.before === seen.before &&
     expired.sessions === seen.sessions &&
-    expired.pomodoros === seen.pomodoros
+    expired.pomodoros === seen.pomodoros &&
+    expired.cancelled === seen.cancelled
   );
 }

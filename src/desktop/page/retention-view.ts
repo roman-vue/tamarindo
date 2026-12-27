@@ -1,6 +1,6 @@
 import type { ExpiredHistory, RetentionStatus, RetentionWeeks } from "../../core/retention.ts";
 import type { PanelBridge, PanelTexts, Result } from "../panel-contract.ts";
-import { describeDate } from "./history-text.ts";
+import { describeDate, describeExpired } from "./history-text.ts";
 
 export interface RetentionViewOptions {
   elements: {
@@ -105,8 +105,7 @@ export function createRetentionView(options: RetentionViewOptions) {
   function writeQuestion(next: ExpiredHistory): void {
     expired = next;
     before.textContent = describeDate(next.before, locale, { dateStyle: "medium" });
-    counts.textContent =
-      `${texts.sessionsCount}: ${next.sessions} · ${texts.pomodorosCount}: ${next.pomodoros}`;
+    counts.textContent = describeExpired(next, texts);
   }
 
   return {

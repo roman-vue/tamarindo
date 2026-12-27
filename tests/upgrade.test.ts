@@ -122,7 +122,7 @@ it.each([1, 2, 3, 4])("asks before deleting old history from version %d", (versi
   const { path } = createOldDatabase(version);
   const db = openDatabase(path);
   onTestFinished(() => db.close());
-  // Half a year later, everything that is finished is old.
+  // Half a year later, everything that is not active is old.
   const retention = createRetentionService(
     createRetentionRepository(db),
     "America/Bogota",
@@ -132,12 +132,12 @@ it.each([1, 2, 3, 4])("asks before deleting old history from version %d", (versi
   retention.deleteOld();
   expect([count("work_sessions"), count("pomodoros")]).toEqual([2, 3]);
   const { waiting } = retention.status();
-  expect(waiting).toMatchObject({ sessions: 1, pomodoros: 1 });
+  expect(waiting).toMatchObject({ sessions: 1, pomodoros: 2, cancelled: 1 });
 
   const { from: _from, ...seen } = waiting!;
   retention.choose({ weeks: 8, seen });
-  // The active ones and the cancelled one are still there.
-  expect([count("work_sessions"), count("pomodoros"), count("notes")]).toEqual([1, 2, 2]);
+  // The active ones are still there.
+  expect([count("work_sessions"), count("pomodoros"), count("notes")]).toEqual([1, 1, 2]);
 });
 
 it("rejects a second routine in progress in the database itself", () => {

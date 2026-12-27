@@ -245,6 +245,7 @@ export interface PanelTexts {
   retentionText: string;
   sessionsCount: string;
   pomodorosCount: string;
+  ofCancelled: string;
   retentionKeeps: string;
   exportFirst: string;
   confirmRetention: string;

@@ -7,9 +7,9 @@ const DELETED_KEY = "retention_deleted_before";
 const POSTPONED_KEY = "retention_postponed_on";
 
 // The same condition to count and to delete, so the user sees what will go.
-// An active one has no end, and a cancelled pomodoro is not history.
+// An active one has no end, so it is never here. A cancelled pomodoro is.
 const OLD_SESSIONS = "FROM work_sessions WHERE ended_at IS NOT NULL AND ended_at < ?";
-const OLD_POMODOROS = "FROM pomodoros WHERE status = 'finished' AND ended_at < ?";
+const OLD_POMODOROS = "FROM pomodoros WHERE ended_at IS NOT NULL AND ended_at < ?";
 
 const parseWeeks = (text: string) =>
   text === "forever" ? null : (Number(text) as RetentionWeeks);
@@ -21,7 +21,11 @@ export function createRetentionRepository(db: DatabaseSync): RetentionRepository
     ON CONFLICT (key) DO UPDATE SET value = excluded.value
   `);
   const countSessions = db.prepare(`SELECT count(*) AS total, min(started_at) AS first ${OLD_SESSIONS}`);
-  const countPomodoros = db.prepare(`SELECT count(*) AS total, min(ended_at) AS first ${OLD_POMODOROS}`);
+  const countPomodoros = db.prepare(`
+    SELECT count(*) AS total, min(ended_at) AS first,
+      count(*) FILTER (WHERE status = 'cancelled') AS cancelled
+    ${OLD_POMODOROS}
+  `);
   const deleteSessions = db.prepare(`DELETE ${OLD_SESSIONS}`);
   const deletePomodoros = db.prepare(`DELETE ${OLD_POMODOROS}`);
   const read = (key: string) => get.get(key)?.["value"] as string | undefined;
@@ -38,13 +42,14 @@ export function createRetentionRepository(db: DatabaseSync): RetentionRepository
       };
     },
 
-    countFinishedBefore(end) {
+    countEndedBefore(end) {
       const sessions = countSessions.get(end)!;
       const pomodoros = countPomodoros.get(end)!;
       const dates = [sessions["first"], pomodoros["first"]].filter((date) => date !== null);
       return {
         sessions: Number(sessions["total"]),
         pomodoros: Number(pomodoros["total"]),
+        cancelled: Number(pomodoros["cancelled"]),
         firstDate: (dates as string[]).sort()[0] ?? null,
       };
     },

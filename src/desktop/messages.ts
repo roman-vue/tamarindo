@@ -199,11 +199,12 @@ const es: Messages = {
     aboutCopies:
       "Las copias de la base pueden tener datos ya borrados aquí. No se limpian solas: quedan las 3 últimas. Puedes borrarlas en:",
     retentionTitle: "¿Borrar el historial antiguo?",
-    retentionText: "Se borrará lo terminado antes del",
+    retentionText: "Se borrará lo terminado o cancelado antes del",
     sessionsCount: "Jornadas",
     pomodorosCount: "Pomodoros",
+    ofCancelled: "cancelados",
     retentionKeeps:
-      "Tus notas y rutinas no se tocan. Después se borrará solo, cada semana. Puedes cambiarlo en Ajustes.",
+      "El CSV no incluye los cancelados. Tus notas y rutinas no se tocan. Después se borrará solo, cada semana. Puedes cambiarlo en Ajustes.",
     exportFirst: "Exportar antes",
     confirmRetention: "Sí, borrar",
     notNow: "Ahora no",
@@ -406,11 +407,12 @@ const en: Messages = {
     aboutCopies:
       "The copies of the database may have data that was deleted here. They are not cleaned: the last 3 stay. You can delete them in:",
     retentionTitle: "Delete the old history?",
-    retentionText: "This deletes what was finished before",
+    retentionText: "This deletes what was finished or cancelled before",
     sessionsCount: "Workdays",
     pomodorosCount: "Pomodoros",
+    ofCancelled: "cancelled",
     retentionKeeps:
-      "Your notes and routines are not touched. Later it deletes by itself, every week. You can change it in Settings.",
+      "The CSV leaves out the cancelled ones. Your notes and routines are not touched. Later it deletes by itself, every week. You can change it in Settings.",
     exportFirst: "Export first",
     confirmRetention: "Yes, delete",
     notNow: "Not now",

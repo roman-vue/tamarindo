@@ -1,4 +1,5 @@
 import type { HistoryTotals } from "../../core/history.ts";
+import type { ExpiredHistory } from "../../core/retention.ts";
 import type { PanelTexts } from "../panel-contract.ts";
 import { formatDuration } from "./format.ts";
 
@@ -25,6 +26,15 @@ export function describeTotals(totals: HistoryTotals, texts: Texts): string[] {
 export function describePomodoros({ pomodoros, focusMs }: HistoryTotals, texts: Texts): string {
   const name = pomodoros === 1 ? texts.pomodoroOne : texts.pomodoroMany;
   return `${pomodoros} ${name} · ${formatDuration(focusMs)} ${texts.ofFocus}`;
+}
+
+/** What the retention is about to delete. */
+export function describeExpired(
+  { sessions, pomodoros, cancelled }: ExpiredHistory,
+  texts: Pick<PanelTexts, "sessionsCount" | "pomodorosCount" | "ofCancelled">,
+): string {
+  const note = cancelled > 0 ? ` (${cancelled} ${texts.ofCancelled})` : "";
+  return `${texts.sessionsCount}: ${sessions} · ${texts.pomodorosCount}: ${pomodoros}${note}`;
 }
 
 /** "21 – 27 dic 2026". The dates are local, so they are read as UTC to not move. */

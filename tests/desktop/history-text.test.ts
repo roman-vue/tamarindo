@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { describeTotals, describeWeek } from "../../src/desktop/page/history-text.ts";
+import { describeExpired, describeTotals, describeWeek } from "../../src/desktop/page/history-text.ts";
 import { messagesFor } from "../../src/desktop/messages.ts";
 
 const HOUR_MS = 3_600_000;
@@ -27,6 +27,16 @@ it("leaves out what is empty, and knows one from many", () => {
   expect(describeTotals({ ...EMPTY, pomodoros: 1, focusMs: 600_000 }, texts)).toEqual([
     "1 pomodoro · 10 min de foco",
   ]);
+});
+
+it("says how many of the old pomodoros were cancelled", () => {
+  const expired = { from: "2026-01-01", before: "2026-10-26", sessions: 12, pomodoros: 50 };
+  expect(describeExpired({ ...expired, cancelled: 2 }, texts)).toBe(
+    "Jornadas: 12 · Pomodoros: 50 (2 cancelados)",
+  );
+  expect(describeExpired({ ...expired, cancelled: 0 }, texts)).toBe(
+    "Jornadas: 12 · Pomodoros: 50",
+  );
 });
 
 // The dates are local: another time zone must not move them.

@@ -6,7 +6,7 @@ import { createTempFolder, startTestServer, type TestServer } from "../helpers/t
 
 const MONDAY = { weekday: 1, startTime: "07:30", endTime: "17:00" };
 const OLD = "2026-01-05T15:00:00.000Z";
-const SEEN = { before: "2026-10-26", sessions: 0, pomodoros: 1 };
+const SEEN = { before: "2026-10-26", sessions: 0, pomodoros: 1, cancelled: 0 };
 const RANGE = "from=2026-12-21&to=2026-12-27";
 
 async function finishPomodoro({ send }: TestServer, task = "Focus") {

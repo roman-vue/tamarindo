@@ -424,7 +424,7 @@ describe("retention", () => {
     const { from, ...seen } = retention.waiting;
     expect([from, seen]).toEqual([
       "2026-12-21",
-      { before: "2027-05-03", sessions: 0, pomodoros: 1 },
+      { before: "2027-05-03", sessions: 0, pomodoros: 1, cancelled: 0 },
     ]);
     expect((await call("export-history", { kind: "expiring", weeks: 8 })).data).toBe("saved");
     expect(saveCsv.mock.calls[0]).toEqual([

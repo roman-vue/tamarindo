@@ -90,7 +90,12 @@ export const retentionPreviewQuery = z.strictObject({
 export const retentionBody = z.strictObject({
   weeks: z.number().nullable(),
   seen: z.exactOptional(
-    z.strictObject({ before: z.string(), sessions: z.number(), pomodoros: z.number() }),
+    z.strictObject({
+      before: z.string(),
+      sessions: z.number(),
+      pomodoros: z.number(),
+      cancelled: z.number(),
+    }),
   ),
 });
 
