@@ -92,7 +92,9 @@ function createToolServer(options: McpOptions): McpServer {
   server.registerTool(
     "start_pomodoro",
     {
-      description: "Start a pomodoro for one task. Fails if another one is active.",
+      description: 
+        "Start a pomodoro for one task, or the first round of a saved routine. " +
+        "Fails if another one, or a routine, is active.",
       inputSchema: startPomodoroBody,
       annotations: WRITES,
     },
@@ -102,7 +104,9 @@ function createToolServer(options: McpOptions): McpServer {
   server.registerTool(
     "finish_pomodoro",
     {
-      description: "Finish the active pomodoro. Fails if there is none.",
+      description: 
+        "Finish the active pomodoro. Fails if there is none. " +
+        "In a routine it finishes only the current focus: the user starts the break.",
       inputSchema: noInput,
       annotations: WRITES,
     },
@@ -112,7 +116,8 @@ function createToolServer(options: McpOptions): McpServer {
   server.registerTool(
     "current_state",
     {
-      description: "Get the active pomodoro, the work session and Tamarindo's mood.",
+      description: 
+        "Get the active pomodoro, the step of its routine, the work session and Tamarindo's mood.",
       inputSchema: noInput,
       annotations: READS,
     },

@@ -37,6 +37,8 @@ const FILES: Record<string, { path: string; type: string }> = {
   "/countdown.js": scriptFile("countdown.js"),
   "/format.js": scriptFile("format.js"),
   "/notes-view.js": scriptFile("notes-view.js"),
+  "/routine-text.js": scriptFile("routine-text.js"),
+  "/routines-view.js": scriptFile("routines-view.js"),
   "/schedule-form.js": scriptFile("schedule-form.js"),
   "/bubble.html": pageFile("bubble.html", HTML),
   "/bubble.css": pageFile("bubble.css", CSS),

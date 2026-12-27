@@ -1,7 +1,9 @@
 import type { NoteStatus } from "../../core/notes.ts";
-import type { ListedNote, PanelBridge, PanelTexts, Result } from "../panel-contract.ts";
+import type { EditDraft, ListedNote, PanelBridge, PanelTexts, Result } from "../panel-contract.ts";
 
 const SEARCH_DELAY_MS = 150;
+// Written here because the page only takes types from the core.
+const NOTE_STATUSES: readonly NoteStatus[] = ["pending", "done", "archived"];
 
 type Control = HTMLButtonElement | HTMLInputElement;
 
@@ -34,6 +36,7 @@ export function createNotesView(options: NotesViewOptions) {
   let stopEditing: (() => void) | undefined;
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   let lastRead = 0;
+  let shown: ListedNote[] = [];
 
   for (const tab of tabButtons) {
     tab.addEventListener("click", () => {
@@ -57,7 +60,8 @@ export function createNotesView(options: NotesViewOptions) {
     if (id !== lastRead || stopEditing) return;
     if (!found.ok) return showMessage(found.error);
     const focused = focusedControl();
-    list.replaceChildren(...found.data.map(createItem));
+    shown = found.data;
+    list.replaceChildren(...shown.map(createItem));
     if (focused) focusControl(focused.position, focused.name);
     empty.hidden = found.data.length > 0;
     empty.textContent = search.value.trim() === "" ? texts.emptyList : texts.noMatches;
@@ -121,11 +125,16 @@ export function createNotesView(options: NotesViewOptions) {
     if (done) focusControl(position, control.dataset["control"]);
   }
 
-  function startEditing(note: ListedNote, item: HTMLElement, body: HTMLElement): void {
+  function startEditing(
+    note: ListedNote,
+    item: HTMLElement,
+    body: HTMLElement,
+    content = note.content,
+  ): void {
     const field = document.createElement("textarea");
     field.maxLength = 10_000;
     field.rows = 4;
-    field.value = note.content;
+    field.value = content;
     field.setAttribute("aria-label", texts.edit);
     const save = createButton("save", texts.save);
     save.className = "primary";
@@ -144,10 +153,15 @@ export function createNotesView(options: NotesViewOptions) {
     if (box) box.disabled = true;
     body.replaceWith(editor);
     field.focus();
+    // The window may close at any moment, so every change is kept.
+    field.addEventListener("input", () => {
+      void panel.saveEditDraft({ id: note.id, status, content: field.value });
+    });
 
     const stop = async () => {
       if (stopEditing !== close) return;
       stopEditing = undefined;
+      void panel.saveEditDraft(null);
       for (const other of rest) (other as HTMLElement).inert = false;
       await refresh();
       focusControl(position, "edit");
@@ -187,6 +201,19 @@ export function createNotesView(options: NotesViewOptions) {
 
   return {
     refresh,
+    /** Opens the editor again with what the user wrote before closing the panel. */
+    async resume(draft: EditDraft): Promise<void> {
+      const others = NOTE_STATUSES.filter((other) => other !== draft.status);
+      search.value = "";
+      // Another client may have moved the note to another list.
+      for (status of [draft.status, ...others]) {
+        await refresh();
+        const position = shown.findIndex(({ id }) => id === draft.id);
+        const item = list.children[position] as HTMLElement | undefined;
+        const body = item?.querySelector<HTMLElement>(".body");
+        if (item && body) return startEditing(shown[position]!, item, body, draft.content);
+      }
+    },
     /** True if there was something to cancel. */
     cancelEditing(): boolean {
       if (!stopEditing) return false;

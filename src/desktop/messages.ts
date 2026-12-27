@@ -2,10 +2,13 @@ import type { Mood } from "../core/mood.ts";
 import { BackupError } from "../db/backup.ts";
 import { DamagedTokenError } from "../server/token.ts";
 import type { PanelTexts } from "./panel-contract.ts";
+import type { AlarmKind } from "./pomodoro-alarm.ts";
 
 export interface Phrases {
   pomodoroStarted(minutes: number): string;
   pomodoroFinished: string;
+  breakStarted(minutes: number): string;
+  routineFinished: string;
   outsideSchedule(now: Date): string;
   unfocused: string;
 }
@@ -20,6 +23,10 @@ export interface PanelErrors {
   invalidSchedule: string;
   invalidPomodoro: string;
   invalidNote: string;
+  invalidRoutine: string;
+  routineExists: string;
+  routineMissing: string;
+  stepChanged: string;
   noteArchived: string;
 }
 
@@ -31,8 +38,8 @@ export interface Messages {
   quit: string;
   preview: string;
   moods: Record<Mood, string>;
-  timeUpTitle: string;
-  timeUpBody: string;
+  /** The notification when the time of something ends. */
+  alarms: Record<AlarmKind, { title: string; body: string }>;
   phrases: Phrases;
   panel: PanelTexts;
   errors: PanelErrors;
@@ -51,12 +58,22 @@ const es: Messages = {
   quit: "Salir",
   preview: "Ver ánimo",
   moods: { calm: "Tranquilo", happy: "Feliz", tired: "Cansado", sad: "Triste" },
-  timeUpTitle: "Se acabó el tiempo",
-  timeUpBody: "Tu pomodoro sigue activo. Termínalo cuando quieras.",
+  alarms: {
+    pomodoro: {
+      title: "Se acabó el tiempo",
+      body: "Tu pomodoro sigue activo. Termínalo cuando quieras.",
+    },
+    focus: { title: "Terminó el foco", body: "Abre el panel para seguir con la rutina." },
+    break: { title: "Terminó el descanso", body: "Abre el panel para empezar la próxima ronda." },
+    routine: { title: "Rutina completa", body: "Ese fue el último paso." },
+  },
   phrases: {
     pomodoroStarted: (minutes) =>
       `Listo. Solo esto por ${minutes} ${minutes === 1 ? "minuto" : "minutos"}.`,
     pomodoroFinished: "Una menos. Estira un rato.",
+    breakStarted: (minutes) =>
+      `Descansa ${minutes} ${minutes === 1 ? "minuto" : "minutos"}. Yo te aviso.`,
+    routineFinished: "Rutina completa. Eso era todo.",
     outsideSchedule: (now) => `Ya son las ${formatTime(now, "es")}. ¿Cerramos?`,
     unfocused: "¿En qué andas? Empecemos con algo pequeño.",
   },
@@ -91,6 +108,33 @@ const es: Messages = {
     cancel: "Cancelar",
     timeLeft: "Tiempo restante",
     timeUp: "Se acabó el tiempo. Termínalo cuando quieras.",
+    freePomodoro: "Libre",
+    stepFocus: "Foco",
+    stepShortBreak: "Descanso corto",
+    stepLongBreak: "Descanso largo",
+    roundOf: "ronda {round} de {rounds}",
+    comesNext: "Sigue: ronda {round}",
+    focusOver: "Se acabó el tiempo.",
+    breakOver: "Se acabó el descanso.",
+    startBreak: "Empezar descanso",
+    startRound: "Empezar ronda {round}",
+    skipBreak: "Saltar descanso",
+    routineComplete: "Rutina completa.",
+    endRoutine: "Listo",
+    routinesTitle: "Rutinas",
+    newRoutine: "Nueva rutina",
+    editRoutine: "Editar rutina",
+    noRoutines: "No tienes rutinas. Puedes usar Libre o crear una.",
+    delete: "Borrar",
+    confirmDelete: "¿Borrar?",
+    routineName: "Nombre",
+    focusMinutes: "Foco (min)",
+    shortBreakMinutes: "Descanso corto (min)",
+    longBreakMinutes: "Descanso largo (min)",
+    rounds: "Rondas",
+    zeroIsNoBreak: "0 minutos es sin descanso.",
+    noBreaks: "sin descanso",
+    breaksOf: "descansos {short} y {long}",
     workdayTitle: "Jornada",
     startWork: "Empezar jornada",
     finishWork: "Terminar jornada",
@@ -114,7 +158,7 @@ const es: Messages = {
   },
   errors: {
     failed: "No se pudo. Inténtalo de nuevo.",
-    pomodoroActive: "Ya hay un pomodoro activo.",
+    pomodoroActive: "Ya hay un pomodoro o una rutina en curso.",
     workActive: "Ya hay una jornada activa.",
     finishWorkFirst: "Termina la jornada activa antes de apagar el registro.",
     notActive: "Eso ya no está activo.",
@@ -122,6 +166,11 @@ const es: Messages = {
     invalidSchedule: "Elige al menos un día. La salida va después de la entrada.",
     invalidPomodoro: "Escribe una tarea y de 1 a 180 minutos.",
     invalidNote: "La nota está vacía o es demasiado larga.",
+    invalidRoutine:
+      "Pon un nombre, foco de 1 a 180 min, descansos de 0 a 60 y de 1 a 12 rondas.",
+    routineExists: "Ese nombre ya está en uso.",
+    routineMissing: "Esa rutina ya no existe.",
+    stepChanged: "La rutina ya cambió de paso.",
     noteArchived: "Esa nota está archivada. Restáurala primero.",
   },
   startFailed: "Tamarindo no pudo arrancar",
@@ -142,12 +191,22 @@ const en: Messages = {
   quit: "Quit",
   preview: "Preview mood",
   moods: { calm: "Calm", happy: "Happy", tired: "Tired", sad: "Sad" },
-  timeUpTitle: "Time is up",
-  timeUpBody: "Your pomodoro is still active. Finish it when you want.",
+  alarms: {
+    pomodoro: {
+      title: "Time is up",
+      body: "Your pomodoro is still active. Finish it when you want.",
+    },
+    focus: { title: "Focus is over", body: "Open the panel to go on with the routine." },
+    break: { title: "The break is over", body: "Open the panel to start the next round." },
+    routine: { title: "Routine complete", body: "That was the last step." },
+  },
   phrases: {
     pomodoroStarted: (minutes) =>
       `Okay. Just this for ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
     pomodoroFinished: "One down. Go stretch.",
+    breakStarted: (minutes) =>
+      `Rest for ${minutes} ${minutes === 1 ? "minute" : "minutes"}. I'll let you know.`,
+    routineFinished: "Routine complete. That was all.",
     outsideSchedule: (now) => `It's ${formatTime(now, "en")} already. Wrap up?`,
     unfocused: "What are you on? Let's start small.",
   },
@@ -182,6 +241,33 @@ const en: Messages = {
     cancel: "Cancel",
     timeLeft: "Time left",
     timeUp: "Time is up. Finish it when you want.",
+    freePomodoro: "Free",
+    stepFocus: "Focus",
+    stepShortBreak: "Short break",
+    stepLongBreak: "Long break",
+    roundOf: "round {round} of {rounds}",
+    comesNext: "Next: round {round}",
+    focusOver: "Time is up.",
+    breakOver: "The break is over.",
+    startBreak: "Start break",
+    startRound: "Start round {round}",
+    skipBreak: "Skip break",
+    routineComplete: "Routine complete.",
+    endRoutine: "Done",
+    routinesTitle: "Routines",
+    newRoutine: "New routine",
+    editRoutine: "Edit routine",
+    noRoutines: "You have no routines. Use Free or create one.",
+    delete: "Delete",
+    confirmDelete: "Delete?",
+    routineName: "Name",
+    focusMinutes: "Focus (min)",
+    shortBreakMinutes: "Short break (min)",
+    longBreakMinutes: "Long break (min)",
+    rounds: "Rounds",
+    zeroIsNoBreak: "0 minutes means no break.",
+    noBreaks: "no breaks",
+    breaksOf: "breaks {short} and {long}",
     workdayTitle: "Workday",
     startWork: "Start workday",
     finishWork: "Finish workday",
@@ -205,7 +291,7 @@ const en: Messages = {
   },
   errors: {
     failed: "That did not work. Try again.",
-    pomodoroActive: "There is already an active pomodoro.",
+    pomodoroActive: "There is already a pomodoro or a routine in progress.",
     workActive: "There is already an active workday.",
     finishWorkFirst: "Finish the active workday before you turn tracking off.",
     notActive: "That is not active any more.",
@@ -213,6 +299,11 @@ const en: Messages = {
     invalidSchedule: "Choose at least one day. The end goes after the start.",
     invalidPomodoro: "Write a task and from 1 to 180 minutes.",
     invalidNote: "The note is empty or too long.",
+    invalidRoutine:
+      "Write a name, focus from 1 to 180 min, breaks from 0 to 60 and 1 to 12 rounds.",
+    routineExists: "That name is already in use.",
+    routineMissing: "That routine does not exist any more.",
+    stepChanged: "The routine is already in another step.",
     noteArchived: "That note is archived. Restore it first.",
   },
   startFailed: "Tamarindo could not start",

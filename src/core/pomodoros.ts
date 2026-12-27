@@ -1,6 +1,16 @@
 import { ignoreChanges, type OnChange } from "./changes.ts";
 import type { Clock } from "./clock.ts";
 import { ConflictError, NotFoundError, ValidationError } from "./errors.ts";
+import {
+  advance,
+  minutesOf,
+  nextPosition,
+  secondsLeft,
+  type ActiveRoutine,
+  type CurrentRoutine,
+  type SeenStep,
+} from "./rounds.ts";
+import type { RoutineInput } from "./routines.ts";
 
 export const DEFAULT_MINUTES = 25;
 export const MIN_MINUTES = 1;
@@ -25,15 +35,26 @@ export interface CurrentPomodoro extends Pomodoro {
 export interface StartPomodoroInput {
   task: string;
   plannedMinutes?: number;
+  /** The name of a routine. It brings its own minutes. */
+  routine?: string;
+}
+
+/** Everything that one action changes. It is saved complete or not at all. */
+export interface PomodoroChanges {
+  ended?: Pomodoro | null;
+  started?: Omit<Pomodoro, "id"> | null;
+  /** Null removes the routine in progress. */
+  routine?: ActiveRoutine | null;
 }
 
 export interface PomodorosRepository {
-  insert(pomodoro: Omit<Pomodoro, "id">): Pomodoro;
   findActive(): Pomodoro | null;
   findLastFinished(): Pomodoro | null;
   /** Oldest first, from the start (included) to the end (excluded). */
   listFinishedBetween(start: string, end: string): Pomodoro[];
-  save(pomodoro: Pomodoro): void;
+  findRoutine(): ActiveRoutine | null;
+  /** Returns the started pomodoro, if there is one. */
+  save(changes: PomodoroChanges): Pomodoro | null;
 }
 
 export type PomodorosService = ReturnType<typeof createPomodorosService>;
@@ -42,47 +63,148 @@ export function createPomodorosService(
   repository: PomodorosRepository,
   clock: Clock = () => new Date(),
   onChange: OnChange = ignoreChanges,
+  findRoutine: (name: string) => RoutineInput = noRoutines,
 ) {
-  function end(status: "finished" | "cancelled"): Pomodoro {
+  function endPomodoro(pomodoro: Pomodoro, status: "finished" | "cancelled"): Pomodoro {
+    return { ...pomodoro, status, endedAt: clock().toISOString() };
+  }
+
+  function newPomodoro(task: string, plannedMinutes: number): Omit<Pomodoro, "id"> {
+    const startedAt = clock().toISOString();
+    return { task, plannedMinutes, startedAt, endedAt: null, status: "active" };
+  }
+
+  /** Starts a step of the routine, or ends the routine when there are no more. */
+  function startStep(ended: Pomodoro | null, routine: ActiveRoutine | null): void {
+    if (!routine) {
+      repository.save({ ended, routine });
+      onChange("routine_finished");
+    } else if (routine.step === "focus") {
+      const started = newPomodoro(routine.task, routine.focusMinutes);
+      repository.save({ ended, started, routine });
+      onChange("pomodoro_started");
+    } else {
+      const breakStartedAt = clock().toISOString();
+      repository.save({ ended, routine: { ...routine, breakStartedAt } });
+      onChange("break_started");
+    }
+  }
+
+  /** Two quick clicks must not go through two steps. */
+  function requireStep(seen: SeenStep) {
+    const routine = repository.findRoutine();
+    if (!routine) throw new NotFoundError("There is no routine in progress");
     const active = repository.findActive();
-    if (!active) throw new NotFoundError("There is no active pomodoro");
-    const ended: Pomodoro = { ...active, status, endedAt: clock().toISOString() };
-    repository.save(ended);
-    onChange(`pomodoro_${status}`);
-    return ended;
+    const waiting = !active && routine.breakStartedAt === null;
+    if (
+      seen.round !== routine.round ||
+      seen.step !== routine.step ||
+      seen.waiting !== waiting
+    ) {
+      throw new ConflictError("The routine is already in another step");
+    }
+    return { routine, waiting, ended: active && endPomodoro(active, "finished") };
+  }
+
+  function currentRoutine(): CurrentRoutine | null {
+    const routine = repository.findRoutine();
+    if (!routine) return null;
+    const { name, task, round, step, rounds } = routine;
+    const startedAt =
+      step === "focus" ? (repository.findActive()?.startedAt ?? null) : routine.breakStartedAt;
+    const plannedMinutes = minutesOf(routine);
+    return {
+      name,
+      task,
+      round,
+      step,
+      rounds,
+      waiting: startedAt === null,
+      plannedMinutes,
+      startedAt,
+      remainingSeconds:
+        startedAt === null
+          ? plannedMinutes * 60
+          : secondsLeft(startedAt, plannedMinutes, clock()),
+      next: nextPosition(routine),
+    };
   }
 
   return {
     start(input: StartPomodoroInput): Pomodoro {
       const task = normalizeTask(input.task);
-      const plannedMinutes = validateMinutes(input.plannedMinutes ?? DEFAULT_MINUTES);
+      if (input.routine !== undefined && input.plannedMinutes !== undefined) {
+        throw new ValidationError("Send a routine or the planned minutes, not both");
+      }
+      const routine =
+        input.routine === undefined ? null : beginRoutine(findRoutine(input.routine), task);
+      const plannedMinutes =
+        routine?.focusMinutes ?? validateMinutes(input.plannedMinutes ?? DEFAULT_MINUTES);
       if (repository.findActive()) {
         throw new ConflictError("There is already an active pomodoro");
       }
-      const pomodoro = repository.insert({
-        task,
-        plannedMinutes,
-        startedAt: clock().toISOString(),
-        endedAt: null,
-        status: "active",
-      });
+      if (repository.findRoutine()) {
+        throw new ConflictError("There is a routine in progress. The user must cancel it first");
+      }
+      const pomodoro = repository.save({ started: newPomodoro(task, plannedMinutes), routine });
       onChange("pomodoro_started");
-      return pomodoro;
+      return pomodoro!;
     },
 
+    /** In a routine, it ends only the focus: the next step waits for the user. */
     finish(): Pomodoro {
-      return end("finished");
+      const active = repository.findActive();
+      if (!active) throw new NotFoundError("There is no active pomodoro");
+      const ended = endPomodoro(active, "finished");
+      const routine = repository.findRoutine();
+      const next = routine && advance(routine);
+      repository.save({ ended, routine: next });
+      onChange(routine && !next ? "routine_finished" : "pomodoro_finished");
+      return ended;
     },
 
-    cancel(): Pomodoro {
-      return end("cancelled");
+    /** Stops the routine too. Null if it was between two pomodoros. */
+    cancel(): Pomodoro | null {
+      const active = repository.findActive();
+      const routine = repository.findRoutine();
+      if (!active && !routine) throw new NotFoundError("There is no active pomodoro");
+      // A round whose time is over was done: only the click was missing.
+      const isDone =
+        active && routine && secondsLeft(active.startedAt, active.plannedMinutes, clock()) === 0;
+      const ended = active && endPomodoro(active, isDone ? "finished" : "cancelled");
+      repository.save({ ended, routine: null });
+      onChange("pomodoro_cancelled");
+      return ended;
+    },
+
+    /** Starts the step that waits, or ends this one and starts the next. */
+    next(seen: SeenStep): CurrentRoutine | null {
+      const { routine, waiting, ended } = requireStep(seen);
+      startStep(ended, waiting ? routine : advance(routine));
+      return currentRoutine();
+    },
+
+    /** Goes to the round after the break. It also ends the focus before it. */
+    skipBreak(seen: SeenStep): CurrentRoutine | null {
+      const { routine, waiting, ended } = requireStep(seen);
+      const position = routine.step === "focus" && !waiting ? advance(routine) : routine;
+      if (!position || position.step === "focus") {
+        throw new ConflictError("There is no break to skip");
+      }
+      startStep(ended, advance(position));
+      return currentRoutine();
     },
 
     /** Only reads: a pomodoro whose time ran out stays active until the user ends it. */
     current(): CurrentPomodoro | null {
       const active = repository.findActive();
-      return active && { ...active, remainingSeconds: remainingSeconds(active, clock()) };
+      if (!active) return null;
+      const { startedAt, plannedMinutes } = active;
+      return { ...active, remainingSeconds: secondsLeft(startedAt, plannedMinutes, clock()) };
     },
+
+    /** Only reads: a break whose time ran out goes on until the user starts the next step. */
+    currentRoutine,
 
     lastFinished(): Pomodoro | null {
       return repository.findLastFinished();
@@ -93,6 +215,25 @@ export function createPomodorosService(
       return repository.listFinishedBetween(start, end);
     },
   };
+}
+
+function beginRoutine(routine: RoutineInput, task: string): ActiveRoutine {
+  const { name, focusMinutes, shortBreakMinutes, longBreakMinutes, rounds } = routine;
+  return {
+    name,
+    focusMinutes,
+    shortBreakMinutes,
+    longBreakMinutes,
+    rounds,
+    task,
+    round: 1,
+    step: "focus",
+    breakStartedAt: null,
+  };
+}
+
+function noRoutines(): never {
+  throw new NotFoundError("There are no routines");
 }
 
 function normalizeTask(task: string): string {
@@ -108,10 +249,4 @@ function validateMinutes(minutes: number): number {
     );
   }
   return minutes;
-}
-
-// Rounds up, so zero means that the time is really over.
-function remainingSeconds(pomodoro: Pomodoro, now: Date): number {
-  const endsAt = Date.parse(pomodoro.startedAt) + pomodoro.plannedMinutes * 60_000;
-  return Math.max(0, Math.ceil((endsAt - now.getTime()) / 1000));
 }

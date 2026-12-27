@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { NOTE_STATUSES } from "../core/notes.ts";
 import { DEFAULT_MINUTES, MAX_MINUTES, MIN_MINUTES } from "../core/pomodoros.ts";
+import { STEPS } from "../core/rounds.ts";
 import { SESSION_KINDS } from "../core/workday.ts";
 
 // Only shapes and types. Limits and other rules belong to the services.
@@ -45,6 +46,26 @@ export const startPomodoroBody = z.strictObject({
         `Whole minutes, from ${MIN_MINUTES} to ${MAX_MINUTES}. Default: ${DEFAULT_MINUTES}`,
       ),
   ),
+  routine: z.exactOptional(
+    z
+      .string()
+      .describe("Name of a saved routine, with its own minutes and breaks. Not with plannedMinutes"),
+  ),
+});
+
+/** The step on the screen, so a late or double click does nothing. */
+export const seenStepBody = z.strictObject({
+  round: z.number(),
+  step: z.enum(STEPS),
+  waiting: z.boolean(),
+});
+
+export const routineBody = z.strictObject({
+  name: z.string(),
+  focusMinutes: z.number(),
+  shortBreakMinutes: z.number(),
+  longBreakMinutes: z.number(),
+  rounds: z.number(),
 });
 
 export const startWorkBody = z.strictObject({ kind: z.exactOptional(z.enum(SESSION_KINDS)) });

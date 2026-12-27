@@ -10,6 +10,7 @@ it("GET /state has the mood, the pomodoro and the workday", async () => {
     data: {
       mood: "calm",
       pomodoro: null,
+      routine: null,
       workday: { enabled: false, session: null, outsideSchedule: false },
     },
   });

@@ -14,6 +14,10 @@ export function choosePhrase(
     return phrases.pomodoroStarted(state.pomodoro.plannedMinutes);
   }
   if (change === "pomodoro_finished") return phrases.pomodoroFinished;
+  if (change === "break_started" && state.routine) {
+    return phrases.breakStarted(state.routine.plannedMinutes);
+  }
+  if (change === "routine_finished") return phrases.routineFinished;
   // Without a previous state, the app has just started and nothing changed.
   if (!previous || previous.mood === state.mood) return null;
   if (state.mood === "tired") return phrases.outsideSchedule(now);

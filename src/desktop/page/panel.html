@@ -78,6 +78,44 @@
         </div>
       </main>
 
+      <main id="view-routines" hidden>
+        <div class="row title">
+          <h2 data-text="routinesTitle"></h2>
+          <button id="routines-back" class="small" data-text="back"></button>
+        </div>
+        <ul id="routine-list"></ul>
+        <p id="no-routines" class="quiet" data-text="noRoutines" hidden></p>
+        <button id="new-routine" data-text="newRoutine"></button>
+        <form id="routine-form" novalidate hidden>
+          <h2 id="routine-form-title"></h2>
+          <label class="field">
+            <span data-text="routineName"></span>
+            <input name="name" type="text" maxlength="40" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span data-text="focusMinutes"></span>
+            <input name="focusMinutes" type="number" min="1" max="180" />
+          </label>
+          <label class="field">
+            <span data-text="shortBreakMinutes"></span>
+            <input name="shortBreakMinutes" type="number" min="0" max="60" />
+          </label>
+          <label class="field">
+            <span data-text="longBreakMinutes"></span>
+            <input name="longBreakMinutes" type="number" min="0" max="60" />
+          </label>
+          <label class="field">
+            <span data-text="rounds"></span>
+            <input name="rounds" type="number" min="1" max="12" />
+          </label>
+          <p class="quiet" data-text="zeroIsNoBreak"></p>
+          <div class="row">
+            <button class="primary" data-text="save"></button>
+            <button id="routine-cancel" type="button" data-text="cancel"></button>
+          </div>
+        </form>
+      </main>
+
       <main id="view-main" hidden>
         <section>
           <div class="row title">
@@ -107,27 +145,40 @@
         </section>
 
         <section>
-          <h2 data-text="pomodoroTitle"></h2>
-          <form id="pomodoro-form" class="row" novalidate>
-            <input
-              id="task"
-              type="text"
-              maxlength="200"
-              autocomplete="off"
-              data-placeholder="taskPlaceholder"
-              data-label="taskPlaceholder"
-            />
-            <input id="minutes" type="number" min="1" max="180" value="25" data-label="minutes" />
-            <span data-text="minutes"></span>
-            <button class="primary" data-text="start"></button>
+          <div class="row title">
+            <h2 data-text="pomodoroTitle"></h2>
+            <button id="open-routines" class="small" data-text="routinesTitle"></button>
+          </div>
+          <form id="pomodoro-form" novalidate>
+            <div class="row">
+              <select id="routine" data-label="routinesTitle"></select>
+              <span id="free-minutes" class="row">
+                <input id="minutes" type="number" min="1" max="180" value="25" data-label="minutes" />
+                <span data-text="minutes"></span>
+              </span>
+            </div>
+            <div class="row">
+              <input
+                id="task"
+                type="text"
+                maxlength="200"
+                autocomplete="off"
+                data-placeholder="taskPlaceholder"
+                data-label="taskPlaceholder"
+              />
+              <button class="primary" data-text="start"></button>
+            </div>
           </form>
           <div id="pomodoro-active" hidden>
+            <p id="step-title" hidden></p>
             <p class="focus">
               <span id="active-task"></span>
               <strong id="time-left" role="timer" data-label="timeLeft"></strong>
             </p>
-            <p id="time-up" data-text="timeUp" hidden></p>
-            <div class="row">
+            <p id="time-up" role="status" hidden></p>
+            <div class="row wrap">
+              <button id="next-step" class="primary" hidden></button>
+              <button id="skip-break" data-text="skipBreak" hidden></button>
               <button id="finish-pomodoro" class="primary" data-text="finish"></button>
               <button id="cancel-pomodoro" data-text="cancel"></button>
             </div>

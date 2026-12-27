@@ -31,6 +31,7 @@ import { createPanelActions, explainPanelError } from "./panel-actions.ts";
 import { createPanelWindow, PANEL_PAGE, type PanelWindow } from "./panel-window.ts";
 import { choosePhrase } from "./phrases.ts";
 import { createPomodoroAlarm, type PomodoroAlarm } from "./pomodoro-alarm.ts";
+import { closeAfterFailedStart } from "./start-failure.ts";
 import { createStatePoller, type StatePoller } from "./state-poller.ts";
 import { createTray } from "./tray.ts";
 import { createCompanionActions, createWindow, lockDownPages } from "./window.ts";
@@ -97,7 +98,7 @@ async function start(config: Config): Promise<void> {
       // Only this window has a size, and it changes it by itself.
       if (change === "companion") return;
       void poller?.refresh(change);
-      panel?.notifyChange();
+      panel?.notifyChange(change);
     },
   });
   if (quitting) return;
@@ -146,7 +147,7 @@ async function start(config: Config): Promise<void> {
       if (quitting) return;
       const previous = state;
       state = newState;
-      alarm?.update(newState.pomodoro);
+      alarm?.update(newState.pomodoro, newState.routine);
       if (!companion.isVisible()) return;
       if (newState.mood !== shownMood) showMood(newState.mood);
       const phrase = choosePhrase(messages.phrases, previous, newState, change, new Date());
@@ -159,11 +160,10 @@ async function start(config: Config): Promise<void> {
   poller = statePoller;
   alarm = createPomodoroAlarm({
     refresh: () => void statePoller.refresh(),
-    ring: () => {
+    ring: (kind) => {
       notification = new Notification({
-        title: messages.timeUpTitle,
         // Without the task: the desktop may keep a history of notifications.
-        body: messages.timeUpBody,
+        ...messages.alarms[kind],
         icon: nativeImage.createFromPath(iconPath),
       });
       notification.on("click", openPanel);
@@ -301,10 +301,12 @@ function stopBeforeQuit(event: Electron.Event): void {
 }
 
 async function failToStart(error: unknown, port: number): Promise<void> {
-  await app.whenReady();
-  const messages = messagesFor(app.getLocale());
   logger.error("start_failed", describeError(error));
-  dialog.showErrorBox(messages.startFailed, describeStartError(error, port, messages));
-  await server?.close();
-  app.exit(1);
+  await closeAfterFailedStart({
+    app,
+    showMessage: () => {
+      const messages = messagesFor(app.getLocale());
+      dialog.showErrorBox(messages.startFailed, describeStartError(error, port, messages));
+    },
+  });
 }

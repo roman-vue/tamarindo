@@ -1,5 +1,8 @@
 import type { NoteStatus } from "../core/notes.ts";
+import type { Change } from "../core/changes.ts";
 import type { CurrentPomodoro } from "../core/pomodoros.ts";
+import type { CurrentRoutine, SeenStep } from "../core/rounds.ts";
+import type { Routine, RoutineInput } from "../core/routines.ts";
 import type { ScheduleDay, WorkSessionKind } from "../core/workday.ts";
 
 // What the main process and the panel page say to each other. Only types: the
@@ -16,6 +19,18 @@ export interface ListedNote extends PanelNote {
   date: string;
 }
 
+/** What the user wrote in a note, and did not save yet. */
+export interface EditDraft {
+  id: number;
+  /** The list where it was. */
+  status: NoteStatus;
+  content: string;
+}
+
+export type StartInput =
+  | { task: string; plannedMinutes: number }
+  | { task: string; routine: string };
+
 /** One question at a time goes before the normal panel. */
 export type PanelView = "welcome" | "finish" | "main";
 
@@ -24,7 +39,10 @@ export interface PanelData {
   texts: PanelTexts;
   view: PanelView;
   draft: string;
+  editDraft: EditDraft | null;
   pomodoro: CurrentPomodoro | null;
+  routine: CurrentRoutine | null;
+  routines: Routine[];
   workday: {
     enabled: boolean;
     session: { kind: WorkSessionKind; startedAt: string } | null;
@@ -53,9 +71,16 @@ export interface PanelBridge {
   archiveNote(id: number): Promise<Result>;
   restoreNote(id: number): Promise<Result>;
   saveDraft(text: string): Promise<Result>;
-  startPomodoro(input: { task: string; plannedMinutes: number }): Promise<Result>;
+  /** Null forgets it. */
+  saveEditDraft(draft: EditDraft | null): Promise<Result>;
+  startPomodoro(input: StartInput): Promise<Result>;
   finishPomodoro(): Promise<Result>;
   cancelPomodoro(): Promise<Result>;
+  nextStep(seen: SeenStep): Promise<Result>;
+  skipBreak(seen: SeenStep): Promise<Result>;
+  createRoutine(input: RoutineInput): Promise<Result>;
+  updateRoutine(routine: Routine): Promise<Result>;
+  deleteRoutine(id: number): Promise<Result>;
   startWork(kind: WorkSessionKind | null): Promise<Result<StartWorkResult>>;
   finishWork(): Promise<Result>;
   finishWorkAt(endedAt: string): Promise<Result>;
@@ -68,7 +93,7 @@ export interface PanelBridge {
   fit(height: number): Promise<Result>;
   setWide(wide: boolean): Promise<Result>;
   close(): Promise<Result>;
-  onChange(listener: () => void): void;
+  onChange(listener: (change: Change) => void): void;
 }
 
 export interface PanelTexts {
@@ -102,6 +127,37 @@ export interface PanelTexts {
   cancel: string;
   timeLeft: string;
   timeUp: string;
+  freePomodoro: string;
+  stepFocus: string;
+  stepShortBreak: string;
+  stepLongBreak: string;
+  /** Has {round} and {rounds}. */
+  roundOf: string;
+  /** Has {round}. */
+  comesNext: string;
+  focusOver: string;
+  breakOver: string;
+  startBreak: string;
+  /** Has {round}. */
+  startRound: string;
+  skipBreak: string;
+  routineComplete: string;
+  endRoutine: string;
+  routinesTitle: string;
+  newRoutine: string;
+  editRoutine: string;
+  noRoutines: string;
+  delete: string;
+  confirmDelete: string;
+  routineName: string;
+  focusMinutes: string;
+  shortBreakMinutes: string;
+  longBreakMinutes: string;
+  rounds: string;
+  zeroIsNoBreak: string;
+  noBreaks: string;
+  /** Has {short} and {long}. */
+  breaksOf: string;
   workdayTitle: string;
   startWork: string;
   finishWork: string;

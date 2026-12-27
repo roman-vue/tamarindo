@@ -40,6 +40,18 @@ describe("changes", () => {
     await send("POST", "/pomodoros/current/cancel");
     expect(changes()).toEqual(["pomodoro_started", "pomodoro_cancelled"]);
 
+    const routine = { name: "New", focusMinutes: 1, shortBreakMinutes: 0, longBreakMinutes: 1, rounds: 1 };
+    await send("POST", "/routines", { body: routine });
+    await send("PUT", "/routines/4", { body: { ...routine, name: "Newer" } });
+    await send("POST", "/pomodoros", { body: { task: "Focus", routine: "Newer" } });
+    await send("DELETE", "/routines/4");
+    expect(changes()).toEqual(["routines", "routines", "pomodoro_started", "routines"]);
+    // One click is one change, also when it ends a step and starts another.
+    const step = { round: 1, waiting: false };
+    await send("POST", "/pomodoros/current/next", { body: { ...step, step: "focus" } });
+    await send("POST", "/pomodoros/current/next", { body: { ...step, step: "long_break" } });
+    expect(changes()).toEqual(["break_started", "routine_finished"]);
+
     await send("POST", "/settings/workday/decline");
     await send("POST", "/settings/workday/enable", { body: { schedule: [MONDAY] } });
     await send("PUT", "/schedule", { body: { schedule: [MONDAY] } });

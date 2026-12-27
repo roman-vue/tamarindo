@@ -9,12 +9,25 @@ import { createTempDatabase } from "./helpers/temp-database.ts";
 const TIME_ZONE = "America/Bogota";
 const MONDAY = { weekday: 1, startTime: "07:30", endTime: "17:00" };
 
+const ROUTINE = {
+  name: "Any",
+  focusMinutes: 25,
+  shortBreakMinutes: 5,
+  longBreakMinutes: 15,
+  rounds: 4,
+};
+
 // Monday 21 December 2026, unless the time has its own date.
 function setup({ tracking = true } = {}) {
   let time = new Date(0);
   const clock = () => time;
   const { db } = createTempDatabase();
-  const pomodoros = createPomodorosService(createPomodorosRepository(db), clock);
+  const pomodoros = createPomodorosService(
+    createPomodorosRepository(db),
+    clock,
+    undefined,
+    () => ROUTINE,
+  );
   const workday = createWorkdayService(createWorkdayRepository(db), TIME_ZONE, clock);
   const state = createStateService(pomodoros, workday, clock);
   if (tracking) workday.enable([MONDAY]);
@@ -141,6 +154,38 @@ describe("sad", () => {
     expect(moodAt("12:00")).toBe("calm");
     pomodoros.cancel();
     expect(moodAt("12:00")).toBe("sad");
+  });
+
+  // A forgotten break goes on, like a forgotten pomodoro.
+  it("never happens during a break, and a break counts for nothing", () => {
+    const { workday, pomodoros, at, moodAt } = setup();
+    at("08:00");
+    workday.start();
+    pomodoros.start({ task: "Focus", routine: "any" });
+    at("08:25");
+    pomodoros.finish();
+    // The break waits: it did not start, so the 3 hours still count.
+    expect(moodAt("11:25")).toBe("calm");
+    expect(moodAt("11:25:00.001")).toBe("sad");
+    at("11:26");
+    pomodoros.next({ round: 1, step: "short_break", waiting: true });
+    expect(moodAt("12:00")).toBe("calm");
+    at("12:01");
+    pomodoros.next({ round: 1, step: "short_break", waiting: false });
+    pomodoros.cancel();
+    // If the break counted, it would be happy.
+    expect(moodAt("12:02")).toBe("sad");
+  });
+
+  it("does not hide that it is late", () => {
+    const { workday, pomodoros, at, moodAt } = setup();
+    at("16:30");
+    workday.start();
+    pomodoros.start({ task: "Focus", routine: "any" });
+    at("16:55");
+    pomodoros.next({ round: 1, step: "focus", waiting: false });
+    expect(moodAt("16:56")).toBe("happy");
+    expect(moodAt("17:00")).toBe("tired");
   });
 });
 

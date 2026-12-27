@@ -1,6 +1,9 @@
 import type { CompanionSizes, Scale } from "../core/companion.ts";
 import type { Note, NoteStatus } from "../core/notes.ts";
 import type { OvertimeReport } from "../core/overtime.ts";
+import type { StartPomodoroInput } from "../core/pomodoros.ts";
+import type { CurrentRoutine, SeenStep } from "../core/rounds.ts";
+import type { Routine, RoutineInput } from "../core/routines.ts";
 import type { CurrentState } from "../core/state.ts";
 import type { OvertimeRange, ScheduleDay, WorkSessionKind } from "../core/workday.ts";
 
@@ -65,10 +68,20 @@ export function createApiClient(port: number, token: string) {
     updateNote: (id: number, content: string) =>
       request<Note>("PATCH", `/notes/${id}`, { content }),
 
-    startPomodoro: (input: { task: string; plannedMinutes: number }) =>
+    startPomodoro: (input: StartPomodoroInput) =>
       request<unknown>("POST", "/pomodoros", input),
     finishPomodoro: () => request<unknown>("POST", "/pomodoros/current/finish"),
     cancelPomodoro: () => request<unknown>("POST", "/pomodoros/current/cancel"),
+    nextStep: (seen: SeenStep) =>
+      request<CurrentRoutine | null>("POST", "/pomodoros/current/next", seen),
+    skipBreak: (seen: SeenStep) =>
+      request<CurrentRoutine | null>("POST", "/pomodoros/current/skip-break", seen),
+
+    routines: () => request<Routine[]>("GET", "/routines"),
+    createRoutine: (input: RoutineInput) => request<Routine>("POST", "/routines", input),
+    updateRoutine: (id: number, input: RoutineInput) =>
+      request<Routine>("PUT", `/routines/${id}`, input),
+    deleteRoutine: (id: number) => request<null>("DELETE", `/routines/${id}`),
 
     startWork: (kind: WorkSessionKind) => request<unknown>("POST", "/workday/start", { kind }),
     finishWork: (endedAt?: string) =>

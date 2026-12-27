@@ -70,6 +70,7 @@ main:not(#view-main) {
 }
 
 input,
+select,
 textarea,
 button {
   min-height: 32px;
@@ -81,6 +82,7 @@ button {
 }
 
 input,
+select,
 textarea {
   width: 100%;
   padding: 4px 8px;
@@ -136,6 +138,10 @@ button.icon {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.wrap {
+  flex-wrap: wrap;
 }
 
 .quiet {
@@ -271,9 +277,65 @@ button.small,
   margin: 8px 0 0;
 }
 
+#pomodoro-form > .row + .row {
+  margin-top: 8px;
+}
+
+#routine {
+  flex: 1;
+  min-width: 0;
+}
+
+#free-minutes {
+  flex: none;
+}
+
 #minutes {
   flex: none;
   width: 60px;
+}
+
+#step-title {
+  margin-bottom: 4px;
+  color: var(--focus);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* A break must not look like a focus. */
+#step-title.break {
+  color: var(--brand);
+}
+
+#routine-list {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+#routine-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+#routine-list .body > * {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+#routine-list .quiet {
+  font-size: 12px;
+}
+
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
 }
 
 .focus,

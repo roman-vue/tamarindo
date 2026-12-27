@@ -35,6 +35,8 @@ Compañero de escritorio local: notas, pomodoro y registro de jornada. Un servid
 - Usa una base de datos temporal, nunca la real.
 
 ## Comandos
+- `npm ci`: instala las dependencias, pero no el binario de Electron.
+- `npx install-electron`: descarga ese binario. Hace falta una vez después de `npm ci`, antes de `npm run desktop`.
 - `npm run dev`: servidor local con datos de desarrollo, nunca los reales, en el puerto 4781; se reinicia al cambiar el código.
 - `npm run desktop`: compila y abre la ventana en desarrollo. Levanta su propio servidor en el 4781, así que no corre a la vez que `npm run dev`.
 - `npm run package:linux`: genera el AppImage en `dist/package/`. Usa los datos reales y el puerto 4780.

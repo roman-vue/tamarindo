@@ -51,4 +51,37 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE notes ADD COLUMN done_at TEXT;
   `,
+  `
+  CREATE TABLE routines (
+    id                  INTEGER PRIMARY KEY,
+    name                TEXT NOT NULL UNIQUE,
+    focus_minutes       INTEGER NOT NULL CHECK (focus_minutes > 0),
+    short_break_minutes INTEGER NOT NULL CHECK (short_break_minutes >= 0),
+    long_break_minutes  INTEGER NOT NULL CHECK (long_break_minutes >= 0),
+    rounds              INTEGER NOT NULL CHECK (rounds > 0)
+  ) STRICT;
+
+  -- Added here and not at every start, so a deleted one does not come back.
+  INSERT INTO routines
+    (name, focus_minutes, short_break_minutes, long_break_minutes, rounds)
+  VALUES
+    ('Programar', 25, 5, 15, 4),
+    ('Estudiar', 50, 10, 20, 2),
+    ('Rápido', 15, 0, 0, 1);
+
+  -- A copy of the routine in progress, with its step. The id allows only one row.
+  CREATE TABLE active_routine (
+    id                  INTEGER PRIMARY KEY CHECK (id = 1),
+    name                TEXT NOT NULL,
+    focus_minutes       INTEGER NOT NULL CHECK (focus_minutes > 0),
+    short_break_minutes INTEGER NOT NULL CHECK (short_break_minutes >= 0),
+    long_break_minutes  INTEGER NOT NULL CHECK (long_break_minutes >= 0),
+    rounds              INTEGER NOT NULL,
+    task                TEXT NOT NULL,
+    round               INTEGER NOT NULL CHECK (round BETWEEN 1 AND rounds),
+    step                TEXT NOT NULL CHECK (step IN ('focus', 'short_break', 'long_break')),
+    break_started_at    TEXT,
+    CHECK (step <> 'focus' OR break_started_at IS NULL)
+  ) STRICT;
+  `,
 ];

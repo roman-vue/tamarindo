@@ -3,6 +3,9 @@ export type Change =
   | "pomodoro_started"
   | "pomodoro_finished"
   | "pomodoro_cancelled"
+  | "break_started"
+  | "routine_finished"
+  | "routines"
   | "workday"
   | "companion";
 

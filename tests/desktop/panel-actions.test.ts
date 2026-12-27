@@ -133,6 +133,27 @@ describe("notes", () => {
     expect((await load()).draft).toBe("");
   });
 
+  // The window is destroyed when the panel closes: only the main process remembers.
+  it("keeps the text of a note that is being edited until it is saved or cancelled", async () => {
+    const { call, load } = await setup();
+    await call("create-note", "Original");
+    expect((await load()).editDraft).toBeNull();
+    const editDraft = { id: 1, status: "pending", content: "Half an ed" };
+    expect(await call("save-edit-draft", editDraft)).toEqual(DONE);
+    expect((await load()).editDraft).toEqual(editDraft);
+
+    expect(await call("update-note", { id: 1, content: " " })).toEqual(failed("invalidNote"));
+    expect((await load()).editDraft).toEqual(editDraft);
+    await call("update-note", { id: 1, content: "Half an edit" });
+    expect((await load()).editDraft).toBeNull();
+
+    await call("save-edit-draft", editDraft);
+    await call("save-edit-draft", null);
+    expect((await load()).editDraft).toBeNull();
+    // The quick note has its own draft.
+    expect((await load()).draft).toBe("");
+  });
+
   it("keeps HTML as plain text", async () => {
     const { call } = await setup();
     const html = "<img src=x onerror=alert(1)>";
@@ -164,6 +185,46 @@ describe("pomodoro", () => {
   ])("explains the invalid input %j", async (input) => {
     const { call } = await setup();
     expect(await call("start-pomodoro", input)).toEqual(failed("invalidPomodoro"));
+  });
+});
+
+describe("routines", () => {
+  const READ = {
+    name: "Leer",
+    focusMinutes: 30,
+    shortBreakMinutes: 5,
+    longBreakMinutes: 0,
+    rounds: 2,
+  };
+
+  it("runs one, step by step", async () => {
+    const { call, load } = await setup();
+    const task = { task: "Focus", routine: "Programar" };
+    expect(await call("start-pomodoro", task)).toEqual(DONE);
+    expect(await call("start-pomodoro", task)).toEqual(failed("pomodoroActive"));
+    expect((await load()).routine).toMatchObject({ round: 1, step: "focus" });
+    const focus = { round: 1, step: "focus", waiting: false };
+    expect(await call("next-step", focus)).toEqual(DONE);
+    expect(await call("next-step", focus)).toEqual(failed("stepChanged"));
+    expect(await call("skip-break", { ...focus, step: "short_break" })).toEqual(DONE);
+    expect(await load()).toMatchObject({ routine: { round: 2 }, pomodoro: { task: "Focus" } });
+    expect(await call("cancel-pomodoro")).toEqual(DONE);
+    expect((await load()).routine).toBeNull();
+    expect(await call("next-step", focus)).toEqual(failed("notActive"));
+  });
+
+  it("creates, edits and deletes, and explains what is wrong", async () => {
+    const { call, load } = await setup();
+    expect(await call("create-routine", READ)).toEqual(DONE);
+    expect(await call("create-routine", READ)).toEqual(failed("routineExists"));
+    expect(await call("create-routine", { ...READ, rounds: 13 })).toEqual(failed("invalidRoutine"));
+    expect(await call("update-routine", { id: 4, ...READ, rounds: 3 })).toEqual(DONE);
+    expect(await call("delete-routine", 1)).toEqual(DONE);
+    expect(await call("delete-routine", 1)).toEqual(failed("routineMissing"));
+    expect(await call("start-pomodoro", { task: "A", routine: "Programar" })).toEqual(
+      failed("routineMissing"),
+    );
+    expect((await load()).routines.at(-1)).toEqual({ id: 4, ...READ, rounds: 3 });
   });
 });
 

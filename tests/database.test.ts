@@ -14,15 +14,17 @@ const START = "2026-12-26T12:30:00.000Z";
 const END = "2026-12-26T13:00:00.000Z";
 
 describe("database schema", () => {
-  it("creates the five tables of the plan", () => {
+  it("creates the seven tables of the plan", () => {
     const { db } = createTempDatabase();
     const tables = db
       .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")
       .all()
       .map((row) => row["name"]);
     expect(tables).toEqual([
+      "active_routine",
       "notes",
       "pomodoros",
+      "routines",
       "settings",
       "work_schedule",
       "work_sessions",

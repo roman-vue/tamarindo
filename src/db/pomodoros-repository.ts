@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Pomodoro, PomodorosRepository, PomodoroStatus } from "../core/pomodoros.ts";
+import type { ActiveRoutine, Step } from "../core/rounds.ts";
 
 interface PomodoroRow {
   id: number;
@@ -8,6 +9,18 @@ interface PomodoroRow {
   started_at: string;
   ended_at: string | null;
   status: PomodoroStatus;
+}
+
+interface ActiveRoutineRow {
+  name: string;
+  focus_minutes: number;
+  short_break_minutes: number;
+  long_break_minutes: number;
+  rounds: number;
+  task: string;
+  round: number;
+  step: Step;
+  break_started_at: string | null;
 }
 
 export function createPomodorosRepository(db: DatabaseSync): PomodorosRepository {
@@ -25,18 +38,59 @@ export function createPomodorosRepository(db: DatabaseSync): PomodorosRepository
     WHERE status = 'finished' AND ended_at >= ? AND ended_at < ?
     ORDER BY ended_at, id
   `);
-  const save = db.prepare("UPDATE pomodoros SET ended_at = ?, status = ? WHERE id = ?");
+  const end = db.prepare("UPDATE pomodoros SET ended_at = ?, status = ? WHERE id = ?");
+  const findRoutine = db.prepare("SELECT * FROM active_routine");
+  const removeRoutine = db.prepare("DELETE FROM active_routine");
+  const saveRoutine = db.prepare(`
+    INSERT OR REPLACE INTO active_routine (
+      id, name, focus_minutes, short_break_minutes, long_break_minutes, rounds,
+      task, round, step, break_started_at
+    ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  function insertPomodoro(pomodoro: Omit<Pomodoro, "id">): Pomodoro {
+    const { task, plannedMinutes, startedAt, endedAt, status } = pomodoro;
+    const { lastInsertRowid } = insert.run(task, plannedMinutes, startedAt, endedAt, status);
+    return { ...pomodoro, id: Number(lastInsertRowid) };
+  }
+
+  function replaceRoutine(routine: ActiveRoutine | null): void {
+    if (!routine) {
+      removeRoutine.run();
+      return;
+    }
+    saveRoutine.run(
+      routine.name,
+      routine.focusMinutes,
+      routine.shortBreakMinutes,
+      routine.longBreakMinutes,
+      routine.rounds,
+      routine.task,
+      routine.round,
+      routine.step,
+      routine.breakStartedAt,
+    );
+  }
 
   return {
-    insert(pomodoro) {
-      const { lastInsertRowid } = insert.run(
-        pomodoro.task,
-        pomodoro.plannedMinutes,
-        pomodoro.startedAt,
-        pomodoro.endedAt,
-        pomodoro.status,
-      );
-      return { ...pomodoro, id: Number(lastInsertRowid) };
+    save({ ended, started, routine }) {
+      db.exec("BEGIN");
+      try {
+        // First, because only one can be active.
+        if (ended) end.run(ended.endedAt, ended.status, ended.id);
+        const inserted = started ? insertPomodoro(started) : null;
+        if (routine !== undefined) replaceRoutine(routine);
+        db.exec("COMMIT");
+        return inserted;
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+
+    findRoutine() {
+      const row = findRoutine.get();
+      return row ? toActiveRoutine(row) : null;
     },
 
     findActive() {
@@ -52,10 +106,6 @@ export function createPomodorosRepository(db: DatabaseSync): PomodorosRepository
     listFinishedBetween(start, end) {
       return listFinishedBetween.all(start, end).map(toPomodoro);
     },
-
-    save(pomodoro) {
-      save.run(pomodoro.endedAt, pomodoro.status, pomodoro.id);
-    },
   };
 }
 
@@ -68,5 +118,20 @@ function toPomodoro(value: unknown): Pomodoro {
     startedAt: row.started_at,
     endedAt: row.ended_at,
     status: row.status,
+  };
+}
+
+function toActiveRoutine(value: unknown): ActiveRoutine {
+  const row = value as ActiveRoutineRow;
+  return {
+    name: row.name,
+    focusMinutes: row.focus_minutes,
+    shortBreakMinutes: row.short_break_minutes,
+    longBreakMinutes: row.long_break_minutes,
+    rounds: row.rounds,
+    task: row.task,
+    round: row.round,
+    step: row.step,
+    breakStartedAt: row.break_started_at,
   };
 }

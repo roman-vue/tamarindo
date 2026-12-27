@@ -3,7 +3,7 @@ import { createApiClient } from "../../src/desktop/api-client.ts";
 import { createPomodoroAlarm } from "../../src/desktop/pomodoro-alarm.ts";
 import { createStatePoller, type StatePoller } from "../../src/desktop/state-poller.ts";
 import { connectMcp } from "../helpers/mcp-client.ts";
-import { createPomodoro } from "../helpers/state.ts";
+import { createPomodoro, createRoutine } from "../helpers/state.ts";
 import { startTestServer } from "../helpers/test-server.ts";
 
 describe("pomodoro alarm", () => {
@@ -48,6 +48,38 @@ describe("pomodoro alarm", () => {
     expect(ring).toHaveBeenCalledTimes(1);
     alarm.update(createPomodoro({ id: 2, remainingSeconds: 0 }));
     expect(ring).toHaveBeenCalledTimes(2);
+  });
+
+  it("says what ended", () => {
+    const { alarm, ring } = setup();
+    const over = { remainingSeconds: 0 };
+    const focus = { step: "focus", next: { round: 1, step: "short_break" } } as const;
+    alarm.update(createPomodoro({ id: 1, ...over }));
+    alarm.update(createPomodoro({ id: 2, ...over }), createRoutine({ ...focus, ...over }));
+    alarm.update(null, createRoutine(over));
+    alarm.update(createPomodoro({ id: 3, ...over }), createRoutine({ ...focus, ...over, next: null }));
+    alarm.update(null, createRoutine({ ...over, startedAt: "later", step: "long_break", next: null }));
+    expect(ring.mock.calls.flat()).toEqual(["pomodoro", "focus", "break", "routine", "routine"]);
+  });
+
+  it("has one timer in a break, and rings once for each break", () => {
+    const { alarm, refresh, ring } = setup();
+    alarm.update(null, createRoutine({ remainingSeconds: 300 }));
+    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(300_000);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    alarm.update(null, createRoutine({ remainingSeconds: 0 }));
+    alarm.update(null, createRoutine({ remainingSeconds: 0 }));
+    expect(ring).toHaveBeenCalledTimes(1);
+    alarm.update(null, createRoutine({ remainingSeconds: 0, round: 2, startedAt: "later" }));
+    expect(ring).toHaveBeenCalledTimes(2);
+  });
+
+  it("is silent, without a timer, while a step waits for the user", () => {
+    const { alarm, ring } = setup();
+    alarm.update(null, createRoutine({ waiting: true, startedAt: null }));
+    expect(vi.getTimerCount()).toBe(0);
+    expect(ring).not.toHaveBeenCalled();
   });
 
   it.each(["finished or cancelled", "stopped"])("forgets the timer when it is %s", (how) => {

@@ -9,6 +9,7 @@ import type { Clock } from "../core/clock.ts";
 import { createCompanionService } from "../core/companion.ts";
 import { createNotesService } from "../core/notes.ts";
 import { createPomodorosService } from "../core/pomodoros.ts";
+import { createRoutinesService } from "../core/routines.ts";
 import { createStateService } from "../core/state.ts";
 import { createSummaryService } from "../core/summary.ts";
 import { createWorkdayService } from "../core/workday.ts";
@@ -16,6 +17,7 @@ import { createCompanionRepository } from "../db/companion-repository.ts";
 import { openDatabase } from "../db/database.ts";
 import { createNotesRepository } from "../db/notes-repository.ts";
 import { createPomodorosRepository } from "../db/pomodoros-repository.ts";
+import { createRoutinesRepository } from "../db/routines-repository.ts";
 import { createWorkdayRepository } from "../db/workday-repository.ts";
 import { createApp } from "./app.ts";
 import type { Config } from "./config.ts";
@@ -60,7 +62,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     const mcpToken = loadToken(dataDir, "mcp-token");
     db = openPrivateDatabase(join(dataDir, "tamarindo.db"), clock);
     const notes = createNotesService(createNotesRepository(db), clock, onChange);
-    const pomodoros = createPomodorosService(createPomodorosRepository(db), clock, onChange);
+    const routines = createRoutinesService(createRoutinesRepository(db), onChange);
+    const pomodoros = createPomodorosService(
+      createPomodorosRepository(db),
+      clock,
+      onChange,
+      routines.findByName,
+    );
     const workday = createWorkdayService(
       createWorkdayRepository(db),
       timeZone,
@@ -74,6 +82,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     const app = createApp({
       ...services,
       companion,
+      routines,
       mcp: createMcpRoute({ ...services, timeZone, logger }),
       token,
       mcpToken,

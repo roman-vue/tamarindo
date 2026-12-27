@@ -48,6 +48,19 @@ describe.each(["modern", "legacy"] as const)("with the %s protocol", (era) => {
     expect(await mcp.call("finish_pomodoro")).toMatchObject({ status: "finished" });
     expect(await mcp.call("current_state")).toMatchObject({ mood: "happy", pomodoro: null });
 
+    await mcp.call("start_pomodoro", { task: "Focus", routine: "programar" });
+    expect(await mcp.call("current_state")).toMatchObject({
+      pomodoro: { task: "Focus", plannedMinutes: 25 },
+      routine: { name: "Programar", round: 1, rounds: 4, step: "focus", waiting: false },
+    });
+    expect(await mcp.call("finish_pomodoro")).toMatchObject({ status: "finished" });
+    // The break waits for the user: the AI cannot start it, or finish it.
+    expect(await mcp.call("current_state")).toMatchObject({
+      pomodoro: null,
+      routine: { round: 1, step: "short_break", waiting: true },
+    });
+    await expect(mcp.call("finish_pomodoro")).rejects.toThrow("There is no active pomodoro");
+
     // The API sees the same data.
     expect((await server.send("GET", "/notes")).body.data).toEqual([note]);
   });
@@ -108,6 +121,8 @@ describe("tools", () => {
     ["start_pomodoro", { task: "" }],
     ["start_pomodoro", { task: "Focus", plannedMinutes: 181 }],
     ["start_pomodoro", { task: "Focus", plannedMinutes: "25" }],
+    ["start_pomodoro", { task: "Focus", routine: "Programar", plannedMinutes: 25 }],
+    ["start_pomodoro", { task: "Focus", routine: "Missing" }],
     ["finish_pomodoro", { id: 1 }],
     ["current_state", { mood: "happy" }],
     ["day_summary", { date: "2026-02-30" }],
@@ -156,6 +171,18 @@ describe("tools", () => {
       isError: true,
       content: [{ text: "There is already an active pomodoro" }],
     });
+  });
+
+  it("tell the AI which routines exist, and that a routine is in progress", async () => {
+    const { call, toolNames } = await connectMcp(await startTestServer());
+    await expect(call("start_pomodoro", { task: "A", routine: "Leer" })).rejects.toThrow(
+      "There is no routine with that name. Routines: Programar, Estudiar, Rápido",
+    );
+    await call("start_pomodoro", { task: "A", routine: "Estudiar" });
+    await call("finish_pomodoro");
+    await expect(call("start_pomodoro", { task: "B" })).rejects.toThrow("routine in progress");
+    // Only the user creates, edits, deletes and moves routines.
+    expect(await toolNames()).toEqual(ALWAYS_LISTED);
   });
 
   it("day_summary has the notes, the pomodoros and the work of the day", async () => {
