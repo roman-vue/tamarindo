@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { historyToCsv } from "../core/history-csv.ts";
+import { LANGUAGES } from "../core/language.ts";
 import { NOTE_STATUSES, type Note } from "../core/notes.ts";
 import { RETENTION_WEEKS } from "../core/retention.ts";
 import { TASK_STATUSES } from "../core/tasks.ts";
@@ -24,18 +25,23 @@ import { loadPanelData } from "./panel-data.ts";
 
 const MAX_SHOWN_TASKS = 5;
 const MAX_NOTE_LENGTH = 10_000;
+export const REPOSITORY_URL = "https://github.com/roman-vue/tamarindo";
 
 export interface PanelActionsOptions {
   api: ApiClient;
   ai: AiClients;
   /** Puts it in the clipboard. */
   copyText(text: string): void;
-  locale: string;
-  messages: Messages;
+  /** The language may change while the panel is open. */
+  locale(): string;
+  messages(): Messages;
   timeZone: string;
   /** The session that was already open when the app started. */
   unansweredSessionId: number | null;
   dataFolder: string;
+  version: string;
+  /** Opens it in the browser. */
+  openLink(url: string): Promise<void>;
   /** Asks where. False when the user cancels. */
   saveCsv(name: string, text: string): Promise<boolean>;
   fit(height: number): void;
@@ -46,7 +52,7 @@ export interface PanelActionsOptions {
 
 /** One action for each thing that the panel can do. The rules are in the server. */
 export function createPanelActions(options: PanelActionsOptions): Record<string, Action> {
-  const { api, ai, locale, messages, timeZone, now = () => new Date() } = options;
+  const { api, ai, timeZone, now = () => new Date() } = options;
   const nothing = z.undefined();
   const noteId = z.int().positive();
   const noteText = z.string().max(MAX_NOTE_LENGTH);
@@ -76,8 +82,9 @@ export function createPanelActions(options: PanelActionsOptions): Record<string,
   return {
     "panel:load": action(nothing, async (): Promise<PanelData> => {
       const data = await loadPanelData(api, { timeZone, now: now(), unansweredSessionId });
-      const { dataFolder } = options;
-      return { ...data, dataFolder, locale, texts: messages.panel, draft, editDraft };
+      const { dataFolder, version } = options;
+      const [locale, texts] = [options.locale(), options.messages().panel];
+      return { ...data, dataFolder, version, locale, texts, draft, editDraft };
     }),
 
     "panel:load-tasks": action(z.array(taskId).max(10_000), async (touched): Promise<ShortTasks> => {
@@ -227,6 +234,11 @@ export function createPanelActions(options: PanelActionsOptions): Record<string,
       await api.disableWorkday();
     }),
 
+    "panel:choose-language": action(z.enum(LANGUAGES), async (language) => {
+      await api.saveLanguage(language);
+    }),
+    "panel:open-github": action(nothing, () => options.openLink(REPOSITORY_URL)),
+
     "panel:load-history": action(
       z.iso.date().nullable(),
       async (date): Promise<HistoryData> => {
@@ -255,7 +267,7 @@ export function createPanelActions(options: PanelActionsOptions): Record<string,
       ]),
       async (range): Promise<ExportResult> => {
         const dates = await datesOf(range);
-        const csv = dates && historyToCsv(await api.history(dates), messages.csv);
+        const csv = dates && historyToCsv(await api.history(dates), options.messages().csv);
         if (!dates || csv === null) return "empty";
         const name = `tamarindo-${dates.from}-${dates.to}.csv`;
         return (await options.saveCsv(name, csv)) ? "saved" : "cancelled";
@@ -360,7 +372,7 @@ export function explainPanelError(channel: string, error: unknown): keyof PanelE
 export function describePanelError(
   channel: string,
   error: unknown,
-  { messages, locale, timeZone }: Pick<PanelActionsOptions, "messages" | "locale" | "timeZone">,
+  { messages, locale, timeZone }: { messages: Messages; locale: string; timeZone: string },
 ): string | null {
   const known = explainPanelError(channel, error);
   if (known === null) return null;

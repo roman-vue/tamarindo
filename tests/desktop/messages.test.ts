@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BackupError } from "../../src/db/backup.ts";
@@ -15,6 +15,19 @@ function catchError(action: () => unknown): unknown {
   throw new Error("It did not fail");
 }
 
+/** The path of each text, with its kind and its {gaps}: all that must be the same. */
+function describeTexts(value: unknown, path = ""): Record<string, unknown> {
+  if (typeof value === "object" && value !== null) {
+    return Object.assign(
+      {},
+      ...Object.entries(value).map(([key, inner]) => describeTexts(inner, `${path}.${key}`)),
+    );
+  }
+  if (typeof value === "function") return { [path]: `function of ${value.length}` };
+  expect(String(value).trim(), path).not.toBe("");
+  return { [path]: (String(value).match(/\{\w+\}/g) ?? []).sort() };
+}
+
 describe("messages", () => {
   it.each([
     ["es", "Salir"],
@@ -26,15 +39,21 @@ describe("messages", () => {
     expect(messagesFor(locale).quit).toBe(quit);
   });
 
-  it("has every panel text in both languages", () => {
-    const [es, en] = [messagesFor("es"), messagesFor("en")];
-    for (const group of ["panel", "errors"] as const) {
-      expect(Object.keys(es[group])).toEqual(Object.keys(en[group]));
-      for (const text of [...Object.values(es[group]), ...Object.values(en[group])]) {
-        expect(text).not.toBe("");
-      }
+  it("has the same texts in both languages", () => {
+    const [es, en] = [describeTexts(messagesFor("es")), describeTexts(messagesFor("en"))];
+    expect(Object.keys(es).length).toBeGreaterThan(200);
+    expect(es).toEqual(en);
+    expect(JSON.stringify(messagesFor("es"))).not.toMatch(/mascota/i);
+  });
+
+  it("has every text that the panel page asks for", () => {
+    const html = readFileSync("src/desktop/page/panel.html", "utf8");
+    const keys = [...html.matchAll(/data-(?:text|label|placeholder)="(\w+)"/g)].map(([, key]) => key!);
+    expect(keys).toContain("githubInvite");
+    for (const language of ["es", "en"]) {
+      const { panel } = messagesFor(language);
+      expect(keys.filter((key) => !Object.hasOwn(panel, key))).toEqual([]);
     }
-    expect(JSON.stringify(es)).not.toMatch(/mascota/i);
   });
 
   it("explains a busy port", () => {

@@ -14,7 +14,8 @@ export interface RetentionViewOptions {
     later: HTMLButtonElement;
   };
   panel: PanelBridge;
-  locale: string;
+  /** The language may change while the panel is open. */
+  locale(): string;
   texts: PanelTexts;
   /** Waits for an action and shows its error. Null if it failed. */
   run<T>(
@@ -40,10 +41,6 @@ export function createRetentionView(options: RetentionViewOptions) {
   let proposal: { weeks: RetentionWeeks } | null = null;
   let expired: ExpiredHistory | null = null;
 
-  choice.replaceChildren(
-    ...[4, 8, 26].map((weeks) => new Option(`${weeks} ${texts.weeks}`, String(weeks))),
-    new Option(texts.forever, FOREVER),
-  );
   choice.addEventListener("change", () => void choose());
   accept.addEventListener("click", () => void confirm());
   later.addEventListener("click", () => void postpone());
@@ -99,12 +96,19 @@ export function createRetentionView(options: RetentionViewOptions) {
   }
 
   function writeChoice(): void {
+    if (choice.lang !== locale()) {
+      choice.replaceChildren(
+        ...[4, 8, 26].map((weeks) => new Option(`${weeks} ${texts.weeks}`, String(weeks))),
+        new Option(texts.forever, FOREVER),
+      );
+      choice.lang = locale();
+    }
     choice.value = saved.weeks === null ? FOREVER : String(saved.weeks);
   }
 
   function writeQuestion(next: ExpiredHistory): void {
     expired = next;
-    before.textContent = describeDate(next.before, locale, { dateStyle: "medium" });
+    before.textContent = describeDate(next.before, locale(), { dateStyle: "medium" });
     counts.textContent = describeExpired(next, texts);
   }
 

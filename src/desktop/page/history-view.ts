@@ -26,7 +26,8 @@ export interface HistoryViewOptions {
     timeZone: HTMLElement;
   };
   panel: PanelBridge;
-  locale: string;
+  /** The language may change while the panel is open. */
+  locale(): string;
   texts: PanelTexts;
   /** Waits for an action and shows its error. Null if it failed. */
   run<T>(
@@ -45,6 +46,7 @@ export function createHistoryView(options: HistoryViewOptions) {
   const { correctForm, exportForm, timeZone } = options.elements;
   const openDays = new Set<string>();
   let shown: HistoryWeek | undefined;
+  let shownLocale = "";
   let canCorrect = false;
   let date: string | null = null;
   let lastRead = 0;
@@ -82,10 +84,12 @@ export function createHistoryView(options: HistoryViewOptions) {
     if (!loaded.ok) return showMessage(loaded.error);
     // A change from the AI must not take the focus away for nothing.
     const { week: read, canCorrect: allowed } = loaded.data;
-    if (allowed === canCorrect && JSON.stringify(read) === JSON.stringify(shown)) return;
+    const isSame = allowed === canCorrect && locale() === shownLocale;
+    if (isSame && JSON.stringify(read) === JSON.stringify(shown)) return;
+    shownLocale = locale();
     shown = read;
     canCorrect = allowed;
-    title.textContent = describeWeek(read.from, read.to, locale);
+    title.textContent = describeWeek(read.from, read.to, locale());
     previous.disabled = read.previous === null;
     next.disabled = read.next === null;
     const done = read.days.reduce((sum, day) => sum + day.tasks.length, 0);
@@ -106,7 +110,7 @@ export function createHistoryView(options: HistoryViewOptions) {
       else openDays.delete(day.date);
     });
     const summary = document.createElement("summary");
-    const name = describeDate(day.date, locale, { weekday: "short", day: "numeric" });
+    const name = describeDate(day.date, locale(), { weekday: "short", day: "numeric" });
     summary.append(createText("strong", name));
     if (day.totals.pomodoros > 0) {
       summary.append(` · ${describePomodoros(day.totals, texts)}`);
@@ -175,13 +179,13 @@ export function createHistoryView(options: HistoryViewOptions) {
   function createTask(task: Task): HTMLLIElement {
     const item = document.createElement("li");
     const text = createText("span", `✓ ${timeOf(task.doneAt!)} ${task.content}`, "what");
-    text.title = [task.content, ...describeTask(task, locale, texts)].join("\n");
+    text.title = [task.content, ...describeTask(task, locale(), texts)].join("\n");
     item.append(text);
     return item;
   }
 
   function timeOf(iso: string): string {
-    return new Date(iso).toLocaleTimeString(locale, {
+    return new Date(iso).toLocaleTimeString(locale(), {
       timeStyle: "short",
       timeZone: shown!.timeZone,
     });

@@ -18,7 +18,8 @@ export interface NotesViewOptions {
     empty: HTMLElement;
   };
   panel: PanelBridge;
-  locale: string;
+  /** The language may change while the panel is open. */
+  locale(): string;
   texts: PanelTexts;
   /** Waits for an action and shows its error. Null if it failed. */
   run(control: HTMLButtonElement, action: Promise<Result>): Promise<unknown>;
@@ -32,7 +33,6 @@ export function createNotesView(options: NotesViewOptions) {
   const { panel, texts, run, showMessage } = options;
   const { tabs, back, search, list, more, empty } = options.elements;
   const tabButtons = [...tabs.querySelectorAll<HTMLButtonElement>("button")];
-  const day = new Intl.DateTimeFormat(options.locale, { dateStyle: "medium" });
   const paging = createPaging();
   let status: NoteStatus = "pending";
   let stopEditing: (() => void) | undefined;
@@ -79,8 +79,9 @@ export function createNotesView(options: NotesViewOptions) {
     const focused = focusedControl();
     const { notes, total } = found.data;
     shown = notes;
+    const day = new Intl.DateTimeFormat(options.locale(), { dateStyle: "medium" });
     paging.include(shown.length - 1);
-    list.replaceChildren(...shown.map(createItem));
+    list.replaceChildren(...shown.map((note) => createItem(note, day)));
     const label = paging.label(total, texts);
     more.hidden = label === null;
     more.textContent = label;
@@ -101,7 +102,7 @@ export function createNotesView(options: NotesViewOptions) {
     (item?.querySelector<HTMLElement>(`[data-control="${name}"]`) ?? search).focus();
   }
 
-  function createItem(note: ListedNote): HTMLLIElement {
+  function createItem(note: ListedNote, day: Intl.DateTimeFormat): HTMLLIElement {
     const item = document.createElement("li");
     const text = document.createElement("p");
     // Always as text: a note may come from an AI or from the clipboard.

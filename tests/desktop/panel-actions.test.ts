@@ -28,6 +28,8 @@ async function setup({ unansweredSessionId = null as number | null } = {}) {
   const handlers = new Map<string, (event: IpcEvent, input?: unknown) => Promise<any>>();
   const api = createApiClient(server.port, server.token);
   const copyText = vi.fn();
+  const openLink = vi.fn(async (_url: string) => {});
+  let language = "en";
   // Without a PATH and with an empty home, it finds no program of this computer.
   const ai = createAiClients({
     name: "tamarindo",
@@ -45,11 +47,13 @@ async function setup({ unansweredSessionId = null as number | null } = {}) {
         api,
         ai,
         copyText,
-        locale: "en",
-        messages,
+        locale: () => language,
+        messages: () => messagesFor(language),
         timeZone: TIME_ZONE,
         unansweredSessionId: sessionId,
         dataFolder: "/data",
+        version: "1.2.3",
+        openLink,
         saveCsv,
         fit,
         setWide,
@@ -72,6 +76,10 @@ async function setup({ unansweredSessionId = null as number | null } = {}) {
     close,
     saveCsv,
     copyText,
+    openLink,
+    useLanguage: (next: string) => {
+      language = next;
+    },
     setTime: (iso: string) => {
       now = new Date(iso);
     },
@@ -92,6 +100,45 @@ const failed = (error: keyof typeof messages.errors) => ({
   error: messages.errors[error],
 });
 const DONE = { ok: true, data: null };
+
+describe("settings", () => {
+  it("changes the texts and the CSV without a new start, but not what the user wrote", async () => {
+    const { call, load, saveCsv, useLanguage } = await setup();
+    await call("add-task", "Settings");
+    await call("mark-task-done", 1);
+    const exported = async () => {
+      await call("export-history", { kind: "this-week" });
+      return saveCsv.mock.lastCall![1];
+    };
+    expect(await load()).toMatchObject({ language: "automatic", version: "1.2.3", locale: "en" });
+    expect(await exported()).toMatch(/Date,Type,Detail[^]*,Task,Settings,/);
+
+    expect(await call("choose-language", "es")).toEqual(DONE);
+    useLanguage("es");
+    const data = await load();
+    expect(data).toMatchObject({ language: "es", locale: "es" });
+    expect(data.texts.settingsTitle).toBe("Ajustes");
+    expect(await exported()).toMatch(/Fecha;Tipo;Detalle[^]*;Tarea;Settings;/);
+  });
+
+  it("does not save another language", async () => {
+    const { call, load } = await setup();
+    for (const wrong of ["fr", "", null, undefined]) {
+      expect((await call("choose-language", wrong)).ok).toBe(false);
+    }
+    expect((await load()).language).toBe("automatic");
+  });
+
+  it("opens only the repository, and never an address from the page", async () => {
+    const { call, openLink } = await setup();
+    expect(await call("open-github")).toEqual(DONE);
+    expect(openLink.mock.calls).toEqual([["https://github.com/roman-vue/tamarindo"]]);
+    for (const url of ["https://example.com", "file:///etc/passwd", { url: "x" }]) {
+      expect((await call("open-github", url)).ok).toBe(false);
+    }
+    expect(openLink).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("notes", () => {
   it("searches in all of them, and archives one", async () => {

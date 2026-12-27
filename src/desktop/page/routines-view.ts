@@ -12,6 +12,7 @@ export interface RoutinesViewOptions {
     cancel: HTMLButtonElement;
   };
   panel: PanelBridge;
+  locale(): string;
   texts: PanelTexts;
   /** Waits for an action and shows its error. Null if it failed. */
   run(control: HTMLButtonElement, action: Promise<Result>): Promise<unknown>;
@@ -32,10 +33,11 @@ const NUMBERS = ["focusMinutes", "shortBreakMinutes", "longBreakMinutes", "round
 
 /** The list of routines, or the form of one of them. */
 export function createRoutinesView(options: RoutinesViewOptions) {
-  const { panel, texts, run, reload } = options;
+  const { panel, locale, texts, run, reload } = options;
   const { list, empty, create, form, formTitle, cancel } = options.elements;
   const save = form.querySelector<HTMLButtonElement>("button.primary")!;
   let routines: Routine[] = [];
+  let shownLocale = "";
   let editedId: number | null = null;
 
   create.addEventListener("click", () => open(null));
@@ -136,7 +138,8 @@ export function createRoutinesView(options: RoutinesViewOptions) {
   return {
     write(next: Routine[]): void {
       // A pomodoro may start meanwhile: the list only changes with the routines.
-      if (JSON.stringify(next) !== JSON.stringify(routines)) {
+      if (locale() !== shownLocale || JSON.stringify(next) !== JSON.stringify(routines)) {
+        shownLocale = locale();
         routines = next;
         list.replaceChildren(...routines.map(createItem));
       }

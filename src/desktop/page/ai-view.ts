@@ -23,7 +23,8 @@ export interface AiViewOptions {
     leaveSteps: HTMLButtonElement;
   };
   panel: PanelBridge;
-  locale: string;
+  /** The language may change while the panel is open. */
+  locale(): string;
   texts: PanelTexts;
   /** Waits for an action and shows its error. Null if it failed. */
   run<T>(
@@ -214,7 +215,7 @@ export function createAiView(options: AiViewOptions) {
       await refresh();
     },
     writeLastUse(usedAt: string | null): void {
-      elements.lastUsed.textContent = describeLastUse(usedAt, new Date(), locale, texts);
+      elements.lastUsed.textContent = describeLastUse(usedAt, new Date(), locale(), texts);
     },
     /** Leaves the question or the steps. True if there was one. */
     cancelEditing(): boolean {

@@ -121,4 +121,6 @@ export const summaryQuery = z.strictObject({
 
 export const companionSizeBody = z.strictObject({ display: z.string(), scale: z.number() });
 
+export const languageBody = z.strictObject({ language: z.string() });
+
 export const noInput = z.strictObject({});

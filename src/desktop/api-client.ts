@@ -1,5 +1,6 @@
 import type { CompanionSizes, Scale } from "../core/companion.ts";
 import type { History, HistoryWeek } from "../core/history.ts";
+import type { Language } from "../core/language.ts";
 import type { Note, NoteStatus } from "../core/notes.ts";
 import type { OvertimeReport } from "../core/overtime.ts";
 import type { StartPomodoroInput } from "../core/pomodoros.ts";
@@ -98,6 +99,10 @@ export function createApiClient(port: number, token: string) {
     companionSizes: () => request<CompanionSizes>("GET", "/companion/sizes"),
     saveCompanionSize: (display: string, scale: Scale) =>
       request<CompanionSizes>("PUT", "/companion/sizes", { display, scale }),
+
+    language: () => request<Language>("GET", "/settings/language"),
+    saveLanguage: (language: Language) =>
+      request<Language>("PUT", "/settings/language", { language }),
 
     findNotes: (status: NoteStatus, text: string) =>
       request<Note[]>("GET", `/notes?${new URLSearchParams({ status, q: text })}`),

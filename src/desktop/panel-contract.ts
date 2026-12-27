@@ -1,6 +1,7 @@
 import type { NoteStatus } from "../core/notes.ts";
 import type { Change } from "../core/changes.ts";
 import type { HistoryWeek } from "../core/history.ts";
+import type { Language } from "../core/language.ts";
 import type { CurrentPomodoro } from "../core/pomodoros.ts";
 import type {
   ExpiredHistory,
@@ -100,6 +101,8 @@ export interface HistoryData {
 }
 
 export interface PanelData {
+  /** What the user chose. The locale is what it means on this computer. */
+  language: Language;
   locale: string;
   texts: PanelTexts;
   view: PanelView;
@@ -120,6 +123,8 @@ export interface PanelData {
   retention: RetentionStatus;
   /** Where the database and its copies are. */
   dataFolder: string;
+  /** Of the app. */
+  version: string;
   aiLastUsedAt: string | null;
   /** Only for the "finish" view: when the open session probably ended. */
   suggestedEnd: string | null;
@@ -171,6 +176,9 @@ export interface PanelBridge {
   enableWorkday(schedule: ScheduleDay[]): Promise<Result>;
   saveSchedule(schedule: ScheduleDay[]): Promise<Result>;
   disableWorkday(): Promise<Result>;
+  chooseLanguage(language: Language): Promise<Result>;
+  /** Only this: the page cannot say which address. */
+  openGitHub(): Promise<Result>;
   /** Null is the current week. */
   loadHistory(date: string | null): Promise<Result<HistoryData>>;
   correctSession(input: CorrectWorkInput & { id: number }): Promise<Result>;
@@ -320,6 +328,9 @@ export interface PanelTexts {
   chooseFile: string;
   exported: string;
   nothingToExport: string;
+  language: string;
+  automatic: string;
+  githubInvite: string;
   keepHistory: string;
   weeks: string;
   forever: string;

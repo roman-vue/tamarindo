@@ -1,3 +1,4 @@
+import type { Language } from "../../core/language.ts";
 import type { SeenStep } from "../../core/rounds.ts";
 import type { WorkSessionKind } from "../../core/workday.ts";
 import type {
@@ -68,8 +69,10 @@ const DEFAULT_MINUTES = 25;
 
 const { panel } = window;
 let data: PanelData;
+/** The views keep this object, so a new language is written inside it. */
+let texts: PanelTexts;
 let view: View | undefined;
-let scheduleForm: ScheduleForm;
+let scheduleForm: ScheduleForm | undefined;
 let tasksView: TasksView;
 let notesView: NotesView;
 let routinesView: RoutinesView;
@@ -93,13 +96,8 @@ async function start(): Promise<void> {
     showMessage(loaded.error);
   } else {
     data = loaded.data;
-    writeTexts(data.texts);
-    document.documentElement.lang = data.locale;
-    scheduleForm = createScheduleForm({
-      container: element("schedule-days"),
-      locale: data.locale,
-      labels: data.texts,
-    });
+    texts = data.texts;
+    writeLanguage();
     tasksView = createTasksView({
       elements: {
         short: element("tasks"),
@@ -111,8 +109,8 @@ async function start(): Promise<void> {
         empty: element("no-listed-tasks"),
       },
       panel,
-      locale: data.locale,
-      texts: data.texts,
+      locale,
+      texts,
       run,
       showMessage,
     });
@@ -126,8 +124,8 @@ async function start(): Promise<void> {
         empty: element("no-listed-notes"),
       },
       panel,
-      locale: data.locale,
-      texts: data.texts,
+      locale,
+      texts,
       run,
       showMessage,
     });
@@ -141,7 +139,8 @@ async function start(): Promise<void> {
         cancel: element<HTMLButtonElement>("routine-cancel"),
       },
       panel,
-      texts: data.texts,
+      locale,
+      texts,
       run,
       reload,
     });
@@ -160,8 +159,8 @@ async function start(): Promise<void> {
         timeZone: element("export-zone"),
       },
       panel,
-      locale: data.locale,
-      texts: data.texts,
+      locale,
+      texts,
       run,
       showMessage,
     });
@@ -176,8 +175,8 @@ async function start(): Promise<void> {
         later: element<HTMLButtonElement>("retention-later"),
       },
       panel,
-      locale: data.locale,
-      texts: data.texts,
+      locale,
+      texts,
       run,
       showMessage,
       showQuestion: (visible) => show(visible ? "retention" : "settings"),
@@ -204,8 +203,8 @@ async function start(): Promise<void> {
         leaveSteps: element<HTMLButtonElement>("ai-steps-back"),
       },
       panel,
-      locale: data.locale,
-      texts: data.texts,
+      locale,
+      texts,
       run,
       showMessage,
     });
@@ -219,15 +218,37 @@ async function start(): Promise<void> {
   new ResizeObserver(() => void panel.fit(Math.ceil(content.offsetHeight))).observe(content);
   // The change may come from this panel, the AI or any other client.
   panel.onChange((change) => {
-    if (change === "routine_finished") showMessage(data.texts.routineComplete);
+    if (change === "routine_finished") showMessage(texts.routineComplete);
     void reload();
   });
+}
+
+function locale(): string {
+  return data.locale;
+}
+
+function writeLanguage(): void {
+  writeTexts(texts);
+  document.documentElement.lang = data.locale;
+  // The user may be changing the schedule, and has not saved it yet.
+  const edited = scheduleForm?.read();
+  scheduleForm = createScheduleForm({
+    container: element("schedule-days"),
+    locale: data.locale,
+    labels: texts,
+  });
+  if (edited) scheduleForm.write(edited);
 }
 
 async function reload(): Promise<void> {
   const loaded = await panel.load();
   if (!loaded.ok) return showMessage(loaded.error);
+  const previous = data.locale;
   data = loaded.data;
+  if (data.locale !== previous) {
+    Object.assign(texts, data.texts);
+    writeLanguage();
+  }
   await tasksView.refreshShort();
   if (view === "tasks") await tasksView.refresh();
   if (view === "notes") await notesView.refresh();
@@ -238,6 +259,8 @@ async function reload(): Promise<void> {
 function render(): void {
   retentionView.write(data.retention, data.dataFolder);
   aiView.writeLastUse(data.aiLastUsedAt);
+  element<HTMLSelectElement>("language").value = data.language;
+  element("version").textContent = `v${data.version}`;
   if (!KEPT_OPEN.includes(view) && !retentionView.isAsking()) show(data.view);
   // The questions at the start of the app go first.
   if (unsavedEdit && view === "main") {
@@ -263,7 +286,7 @@ function show(next: View): void {
     // Someone who just said yes wants to turn it on.
     element<HTMLInputElement>("track-workday").checked = enabled || data.view === "welcome";
     element("schedule").hidden = !enabled && data.view !== "welcome";
-    scheduleForm.write(schedule);
+    scheduleForm!.write(schedule);
   }
   if (next === "finish") {
     const { session } = data.workday;
@@ -297,7 +320,7 @@ function renderPomodoro(): void {
 
 /** The time changes what can be done, so it runs with every second. */
 function renderStep(remainingSeconds: number): void {
-  const { pomodoro, routine, texts } = data;
+  const { pomodoro, routine } = data;
   const step: StepView = routine
     ? describeStep(routine, remainingSeconds, texts)
     : {
@@ -329,7 +352,7 @@ function focusStepButton(): void {
 
 /** One click for the last routine. The others are hidden until the user asks. */
 function renderStart(): void {
-  const { routines, mainRoutine, texts } = data;
+  const { routines, mainRoutine } = data;
   const start = element<HTMLButtonElement>("start-main");
   start.textContent = mainRoutine
     ? `▶ ${mainRoutine.name} · ${mainRoutine.rounds} × ${mainRoutine.focusMinutes}`
@@ -375,7 +398,6 @@ async function startPomodoro(button: HTMLButtonElement, input: StartInput): Prom
 
 function renderWorkday(): void {
   const { enabled, session, weekOvertime } = data.workday;
-  const { texts } = data;
   toggle("workday", enabled);
   if (session) toggle("ask-update", false);
   toggle("start-work", session === null && Boolean(element("ask-update").hidden));
@@ -413,7 +435,7 @@ function listen(): void {
     if (note.value.trim() === "") return;
     if (!(await run(button, panel.createNote(note.value)))) return;
     note.value = "";
-    showMessage(data.texts.noteSaved);
+    showMessage(texts.noteSaved);
   });
   onSubmit("task-form", async (button) => {
     const field = element<HTMLInputElement>("new-task");
@@ -512,6 +534,13 @@ function listen(): void {
   element("track-workday").addEventListener("change", (event) => {
     element("schedule").hidden = !(event.target as HTMLInputElement).checked;
   });
+  const language = element<HTMLSelectElement>("language");
+  language.addEventListener("change", async () => {
+    // The new texts come with the change. After an error, the old choice stays.
+    if (await run(language, panel.chooseLanguage(language.value as Language))) return;
+    language.value = data.language;
+  });
+  onClick("open-github", (button) => run(button, panel.openGitHub()));
   onSubmit("settings-form", async (button) => {
     if (!(await run(button, saveSettings()))) return;
     view = undefined;
@@ -523,7 +552,7 @@ function saveSettings(): Promise<Result> {
   const wanted = element<HTMLInputElement>("track-workday").checked;
   const { enabled } = data.workday;
   if (wanted) {
-    const schedule = scheduleForm.read();
+    const schedule = scheduleForm!.read();
     return enabled ? panel.saveSchedule(schedule) : panel.enableWorkday(schedule);
   }
   return enabled ? panel.disableWorkday() : panel.declineWorkday();

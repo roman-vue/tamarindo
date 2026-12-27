@@ -7,21 +7,25 @@ const ICON_SIZE = 32;
 export interface TrayOptions {
   iconPath: string;
   window: BrowserWindow;
-  messages: Messages;
+  /** The language may change. */
+  messages(): Messages;
   openPanel(): void;
   quit(): void;
   /** Only in development. */
   preview?: ((animation: Look | OneTime) => void) | undefined;
 }
 
-export function createTray(options: TrayOptions): Tray {
-  const { iconPath, window, messages, openPanel, quit, preview } = options;
+export type AppTray = ReturnType<typeof createTray>;
+
+export function createTray(options: TrayOptions) {
+  const { iconPath, window, openPanel, quit, preview } = options;
   const icon = nativeImage.createFromPath(iconPath).resize({ width: ICON_SIZE, quality: "best" });
   const tray = new Tray(icon);
   const toggle = () => (window.isVisible() ? window.hide() : window.show());
 
   // Linux only shows a menu change after setting the menu again.
   function updateMenu(): void {
+    const messages = options.messages();
     const items: MenuItemConstructorOptions[] = [
       { label: messages.openPanel, click: openPanel },
       { label: window.isVisible() ? messages.hide : messages.show, click: toggle },
@@ -42,5 +46,5 @@ export function createTray(options: TrayOptions): Tray {
   window.on("show", updateMenu);
   window.on("hide", updateMenu);
   updateMenu();
-  return tray;
+  return { updateMenu, destroy: () => tray.destroy() };
 }

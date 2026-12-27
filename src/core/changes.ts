@@ -9,7 +9,8 @@ export type Change =
   | "routines"
   | "workday"
   | "history"
-  | "companion";
+  | "companion"
+  | "language";
 
 /**
  * Called after a change is saved, no matter which client made it. It only says

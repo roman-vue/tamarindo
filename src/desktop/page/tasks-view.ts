@@ -19,7 +19,8 @@ export interface TasksViewOptions {
     empty: HTMLElement;
   };
   panel: PanelBridge;
-  locale: string;
+  /** The language may change while the panel is open. */
+  locale(): string;
   texts: PanelTexts;
   /** Waits for an action and shows its error. Null if it failed. */
   run(control: Control, action: Promise<Result>): Promise<unknown>;
@@ -133,7 +134,7 @@ export function createTasksView(options: TasksViewOptions) {
     const details = document.createElement("div");
     details.className = "quiet";
     details.append(
-      ...describeTask(task, locale, texts).map((line) => {
+      ...describeTask(task, locale(), texts).map((line) => {
         const node = document.createElement("div");
         node.className = "details";
         node.textContent = line;

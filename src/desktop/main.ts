@@ -12,8 +12,8 @@ import {
   powerMonitor,
   protocol,
   screen,
+  shell,
   type BrowserWindow,
-  type Tray,
 } from "electron";
 import { SCALES, type Scale } from "../core/companion.ts";
 import type { CurrentState } from "../core/state.ts";
@@ -27,8 +27,9 @@ import { createApiClient } from "./api-client.ts";
 import { BUBBLE_PAGE, createBubbleWindow } from "./bubble-window.ts";
 import { createCompanionSize } from "./companion-size.ts";
 import { handleActions } from "./ipc.ts";
+import { chooseLocale, keepLanguageCopy, readLanguageCopy } from "./language.ts";
 import { chooseLook, type Look, type OneTime } from "./look.ts";
-import { describeStartError, messagesFor } from "./messages.ts";
+import { describeStartError, messagesFor, type Messages } from "./messages.ts";
 import { createPageHandler, PAGE_SCHEME, PAGE_URL } from "./page-protocol.ts";
 import { createPanelActions, describePanelError } from "./panel-actions.ts";
 import { createPanelWindow, PANEL_PAGE, type PanelWindow } from "./panel-window.ts";
@@ -37,7 +38,7 @@ import { createPomodoroAlarm, type PomodoroAlarm } from "./pomodoro-alarm.ts";
 import { createCsvSaver } from "./save-csv.ts";
 import { closeAfterFailedStart } from "./start-failure.ts";
 import { createStatePoller, type StatePoller } from "./state-poller.ts";
-import { createTray } from "./tray.ts";
+import { createTray, type AppTray } from "./tray.ts";
 import { createCompanionActions, createWindow, lockDownPages } from "./window.ts";
 
 const dev = !app.isPackaged;
@@ -50,9 +51,10 @@ let poller: StatePoller | undefined;
 let alarm: PomodoroAlarm | undefined;
 let panel: PanelWindow | undefined;
 let celebrate: (() => void) | undefined;
+let updateLanguage: (() => Promise<void>) | undefined;
 let window: BrowserWindow | undefined;
 // Electron removes them if nothing keeps a reference.
-let tray: Tray | undefined;
+let tray: AppTray | undefined;
 let notification: Notification | undefined;
 let quitting = false;
 let stopped = false;
@@ -88,7 +90,7 @@ async function run(): Promise<void> {
     await app.whenReady();
     await start(config);
   } catch (error) {
-    await failToStart(error, config?.port ?? 0);
+    await failToStart(error, config);
   }
 }
 
@@ -102,6 +104,8 @@ async function start(config: Config): Promise<void> {
     onChange: (change) => {
       // Only this window has a size, and it changes it by itself.
       if (change === "companion") return;
+      // The panel reads its texts again, so it has to wait for the new ones.
+      if (change === "language") return void updateLanguage?.();
       // Before the new look is read, which then waits for the celebration.
       if (change === "routine_finished") celebrate?.();
       void poller?.refresh(change);
@@ -111,8 +115,16 @@ async function start(config: Config): Promise<void> {
   });
   if (quitting) return;
   const api = createApiClient(server.port, loadToken(config.dataDir));
-  const locale = app.getLocale();
-  const messages = messagesFor(locale);
+  let locale: string;
+  let messages: Messages;
+  const readLanguage = async () => {
+    const language = await api.language();
+    locale = chooseLocale(language, app.getLocale());
+    messages = messagesFor(locale);
+    keepLanguageCopy(app.getPath("userData"), language);
+  };
+  await readLanguage();
+  if (quitting) return;
 
   Menu.setApplicationMenu(null);
   protocol.handle(PAGE_SCHEME, createPageHandler(appRoot));
@@ -137,6 +149,18 @@ async function start(config: Config): Promise<void> {
   const panelWindow = createPanelWindow({ companion, iconPath, dev });
   panel = panelWindow;
   const bubble = createBubbleWindow({ companion, dev, avoid: panelWindow.bounds });
+
+  updateLanguage = async () => {
+    try {
+      await readLanguage();
+      if (quitting) return;
+      tray?.updateMenu();
+      bubble.close();
+      panelWindow.notifyChange("language");
+    } catch (error) {
+      logger.error("language_failed", describeError(error));
+    }
+  };
 
   const openPanel = () => {
     if (!companion.isVisible()) companion.show();
@@ -207,7 +231,7 @@ async function start(config: Config): Promise<void> {
   tray = createTray({
     iconPath,
     window: companion,
-    messages,
+    messages: () => messages,
     openPanel,
     quit: () => app.quit(),
     // The next poll brings the real look back.
@@ -329,11 +353,13 @@ async function start(config: Config): Promise<void> {
         api,
         ai,
         copyText: (text) => clipboard.writeText(text),
-        locale,
-        messages,
+        locale: () => locale,
+        messages: () => messages,
         timeZone,
         unansweredSessionId,
         dataFolder: config.dataDir,
+        version: app.getVersion(),
+        openLink: (url) => shell.openExternal(url),
         saveCsv,
         fit: panelWindow.fit,
         setWide: panelWindow.setWide,
@@ -365,13 +391,15 @@ function stopBeforeQuit(event: Electron.Event): void {
     });
 }
 
-async function failToStart(error: unknown, port: number): Promise<void> {
+async function failToStart(error: unknown, config: Config | undefined): Promise<void> {
   logger.error("start_failed", describeError(error));
   await closeAfterFailedStart({
     app,
     showMessage: () => {
-      const messages = messagesFor(app.getLocale());
-      dialog.showErrorBox(messages.startFailed, describeStartError(error, port, messages));
+      const language = readLanguageCopy(app.getPath("userData"));
+      const messages = messagesFor(chooseLocale(language, app.getLocale()));
+      const text = describeStartError(error, config?.port ?? 0, messages);
+      dialog.showErrorBox(messages.startFailed, text);
     },
   });
 }

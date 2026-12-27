@@ -1,6 +1,7 @@
 import express, { type Express, type RequestHandler } from "express";
 import type { CompanionService } from "../core/companion.ts";
 import type { HistoryService } from "../core/history.ts";
+import type { LanguageService } from "../core/language.ts";
 import type { NotesService } from "../core/notes.ts";
 import type { PomodorosService } from "../core/pomodoros.ts";
 import type { RetentionService } from "../core/retention.ts";
@@ -14,6 +15,7 @@ import type { Logger } from "./logger.ts";
 import type { McpAccess } from "./mcp-access.ts";
 import { createCompanionRoutes } from "./routes/companion.ts";
 import { createHistoryRoutes } from "./routes/history.ts";
+import { createLanguageRoutes } from "./routes/language.ts";
 import { createMcpAccessRoutes } from "./routes/mcp-access.ts";
 import { createNotesRoutes } from "./routes/notes.ts";
 import { createOverviewRoutes } from "./routes/overview.ts";
@@ -34,6 +36,7 @@ export interface AppOptions {
   state: StateService;
   summary: SummaryService;
   companion: CompanionService;
+  language: LanguageService;
   history: HistoryService;
   retention: RetentionService;
   mcp: RequestHandler;
@@ -70,6 +73,7 @@ export function createApp(options: AppOptions): Express {
   app.use(createWorkdayRoutes(options.workday));
   app.use(createOverviewRoutes(options.state, options.summary));
   app.use(createCompanionRoutes(options.companion));
+  app.use(createLanguageRoutes(options.language));
   app.use(createHistoryRoutes(options.history, options.workday, options.retention));
   app.use(createMcpAccessRoutes(options.mcpAccess));
 
