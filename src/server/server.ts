@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { closeSync, mkdirSync, openSync } from "node:fs";
+import { chmodSync, closeSync, mkdirSync, openSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -170,5 +170,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 // SQLite would create the file with the default permissions.
 function openPrivateDatabase(path: string, clock?: Clock, language?: "es" | "en"): DatabaseSync {
   closeSync(openSync(path, "a", 0o600));
+  // That mode is only for a new file: one that others could read stays open.
+  chmodSync(path, 0o600);
   return openDatabase(path, clock, language);
 }
