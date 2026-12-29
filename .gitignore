@@ -4,3 +4,6 @@ dist/
 *.db
 *.db-*
 .claude/
+# Spanish copies of the plans and CLAUDE.md stay on this computer.
+CLAUDE.es.md
+docs/**/*.es.md
