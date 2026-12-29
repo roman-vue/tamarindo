@@ -4,8 +4,9 @@
 
 [English](README.md) | [Español](README.es.md)
 
-<!-- GIF: guárdalo como docs/demo.gif y reemplaza esta imagen. -->
-![Todas las animaciones de Tamarindo, sobre fondo claro y sobre fondo oscuro](src/desktop/assets/vista-previa.png)
+[![Tests](https://github.com/roman-vue/tamarindo/actions/workflows/ci.yml/badge.svg)](https://github.com/roman-vue/tamarindo/actions/workflows/ci.yml)
+
+![Tamarindo empieza un foco, toma café en el descanso y muestra una nota que Claude Code guardó por MCP](docs/demo.gif)
 
 ## Qué es
 
@@ -32,10 +33,10 @@ Descarga el archivo para tu sistema desde [Releases](https://github.com/roman-vu
 | Sistema | Archivo | Estado |
 | --- | --- | --- |
 | Linux (x64) | `.AppImage` | Probado en Manjaro con X11 |
-| Windows (x64) | `.exe` | **Sin probar** |
-| macOS (Apple Silicon) | `.dmg` | **Sin probar** |
+| Windows (x64) | `.exe` | Probado en Windows 10 durante un día de trabajo |
+| macOS (Apple Silicon) | `.dmg` | **Beta:** busco quien la pruebe |
 
-"Sin probar" quiere decir que los tests automáticos corren en ese sistema, pero nadie ha usado la app ahí todavía.
+En macOS los tests automáticos pasan, pero nadie ha usado la app ahí todavía. Si la pruebas, [cuéntame cómo te fue](https://github.com/roman-vue/tamarindo/issues).
 
 **Los paquetes no están firmados**, así que Windows y macOS te van a mostrar una advertencia o a bloquear la app. Primero verifica el archivo. Descarga `SHA256SUMS` en la misma carpeta:
 
@@ -48,7 +49,7 @@ En Windows, compara el resultado de `Get-FileHash <archivo>` en PowerShell con l
 
 Después:
 
-- **Linux:** `chmod +x tamarindo-*.AppImage`, y ábrelo.
+- **Linux:** clic derecho en el archivo, abre *Propiedades > Permisos* y permite que se ejecute como un programa. Luego, doble clic. En la terminal: `chmod +x tamarindo-*.AppImage`.
 - **Windows:** en la advertencia de SmartScreen, elige *Más información* y *Ejecutar de todas formas*.
 - **macOS:** intenta abrirla una vez. Luego ve a *Configuración del Sistema > Privacidad y seguridad* y elige *Abrir de todos modos*.
 
@@ -94,7 +95,7 @@ Los detalles están en [docs/design.md](docs/design.md) (en inglés).
 
 - **Un servidor local con varios clientes.** La ventana y la IA usan las mismas reglas, así que ninguna se escribe dos veces.
 - **Un solo proceso abre la base de datos.** Nadie se pelea por los bloqueos y cada cambio se puede avisar.
-- **Express.** Gastó menos memoria y arrancó más rápido que la otra opción, y las reglas no dependen de él.
+- **Express y no NestJS.** En una prueba pequeña con 18 rutas, Express gastó unos 40 MB menos de memoria y arrancó más rápido. Esta app está abierta todo el día, y sus reglas no dependen del framework.
 - **El SQLite que trae Node.** No hay que compilar un módulo nativo para cada sistema.
 - **Otro token para la IA.** Solo abre `/mcp`, así que con él la IA no puede usar el resto de la API.
 - **Las horas extra y el ánimo se calculan, nunca se guardan.** Así no pueden contradecir los datos.
@@ -125,7 +126,7 @@ Todos los números, los peores casos y cómo repetir las mediciones están en [d
 
 ## Límites conocidos
 
-- Windows y macOS están sin probar, y los paquetes no están firmados.
+- La versión de macOS es una beta. En Windows se usaron el pomodoro, las tareas y las notas un día completo, pero no la jornada. Los paquetes no están firmados.
 - Conectar una IA todavía no funciona en Windows.
 - No hay paquete para Macs con Intel ni actualizaciones automáticas.
 - Con miles de notas, una búsqueda que coincide con casi todas puede tardar un poco más de 100 ms.
@@ -154,7 +155,7 @@ En desarrollo se usan otra carpeta y otro puerto, nunca tus datos reales.
 
 ## Hecho con agentes de IA
 
-El código, los tests y el pixel art se hicieron con agentes de IA para programar, sobre todo Claude Code. Una persona decidió qué construir, puso las reglas, revisó el trabajo y usó la app. Las reglas que siguen los agentes están en [CLAUDE.md](CLAUDE.md).
+El código, los tests y el pixel art se hicieron con agentes de IA para programar, sobre todo Claude Code. Yo decidí qué construir, puse las reglas, revisé los planes y los resultados, y probé la app. Las reglas que siguen los agentes están en [CLAUDE.md](CLAUDE.md).
 
 ## Contribuir
 

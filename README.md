@@ -4,8 +4,9 @@
 
 [English](README.md) | [Español](README.es.md)
 
-<!-- GIF: save it as docs/demo.gif, and replace this image with it. -->
-![Every animation of Tamarindo, on a light and on a dark background](src/desktop/assets/vista-previa.png)
+[![Tests](https://github.com/roman-vue/tamarindo/actions/workflows/ci.yml/badge.svg)](https://github.com/roman-vue/tamarindo/actions/workflows/ci.yml)
+
+![Tamarindo starts a focus, takes a coffee break, and shows a note that Claude Code saved through MCP](docs/demo.gif)
 
 ## What it is
 
@@ -32,10 +33,10 @@ Download the file for your system from [Releases](https://github.com/roman-vue/t
 | System | File | Status |
 | --- | --- | --- |
 | Linux (x64) | `.AppImage` | Tested on Manjaro with X11 |
-| Windows (x64) | `.exe` | **Not tested** |
-| macOS (Apple Silicon) | `.dmg` | **Not tested** |
+| Windows (x64) | `.exe` | Tested on Windows 10 for a full workday |
+| macOS (Apple Silicon) | `.dmg` | **Beta:** looking for testers |
 
-"Not tested" means that the automated tests run on that system, but nobody has used the app there yet.
+On macOS the automated tests pass, but nobody has used the app there yet. If you try it, [tell me how it went](https://github.com/roman-vue/tamarindo/issues).
 
 **The packages are not signed**, so Windows and macOS will warn you or block the app. Check the file first. Download `SHA256SUMS` to the same folder:
 
@@ -48,7 +49,7 @@ On Windows, compare the result of `Get-FileHash <file>` in PowerShell with the l
 
 Then:
 
-- **Linux:** `chmod +x tamarindo-*.AppImage`, and open it.
+- **Linux:** right click the file, open *Properties > Permissions* and allow it to run as a program. Then double click it. In a terminal: `chmod +x tamarindo-*.AppImage`.
 - **Windows:** in the SmartScreen warning, choose *More info* and *Run anyway*.
 - **macOS:** try to open it once. Then go to *System Settings > Privacy & Security* and choose *Open Anyway*.
 
@@ -94,7 +95,7 @@ The details are in [docs/design.md](docs/design.md).
 
 - **One local server with several clients.** The window and the AI use the same rules, so no rule is written twice.
 - **Only one process opens the database.** There are no locks to fight for, and every change can be announced.
-- **Express.** It used less memory and started faster than the other option, and the rules do not depend on it.
+- **Express, not NestJS.** In a small test with 18 routes, Express used about 40 MB less memory and started faster. This app stays open all day, and its rules do not depend on the framework.
 - **The SQLite that comes with Node.** There is no native module to compile for each system.
 - **Another token for the AI.** It only opens `/mcp`, so the AI cannot use the rest of the API with it.
 - **Overtime and mood are calculated, never stored.** They cannot contradict the data.
@@ -125,7 +126,7 @@ All the numbers, the worst cases and how to repeat them are in [docs/performance
 
 ## Known limits
 
-- Windows and macOS are not tested, and the packages are not signed.
+- The macOS version is a beta. On Windows, the pomodoro, the tasks and the notes were used for a full day, but the workday was not. The packages are not signed.
 - Connecting an AI does not work on Windows yet.
 - There is no package for Macs with Intel, and there are no automatic updates.
 - With thousands of notes, a search that matches almost all of them can take a little more than 100 ms.
@@ -154,7 +155,7 @@ Development uses its own folder and port, never your real data.
 
 ## Built with AI coding agents
 
-The code, the tests and the pixel art were made with AI coding agents, mainly Claude Code. A person chose what to build, set the rules, reviewed the work and used the app. The rules that the agents follow are in [CLAUDE.md](CLAUDE.md).
+The code, the tests and the pixel art were made with AI coding agents, mainly Claude Code. I chose what to build, set the rules, reviewed the plans and the results, and tested the app myself. The rules that the agents follow are in [CLAUDE.md](CLAUDE.md).
 
 ## Contributing
 
