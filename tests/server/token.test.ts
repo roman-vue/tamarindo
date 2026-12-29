@@ -47,6 +47,15 @@ it.skipIf(process.platform === "win32")("closes a token file that others could r
   expect(permissions(join(folder, "token"))).toBe("600");
 });
 
+it.skipIf(process.platform === "win32")("closes a database that others could read", async () => {
+  const dataDir = createTempFolder();
+  const path = join(dataDir, "tamarindo.db");
+  await (await startTestServer({ dataDir })).close();
+  chmodSync(path, 0o644);
+  await startTestServer({ dataDir });
+  expect(permissions(path)).toBe("600");
+});
+
 // An empty token would let anyone in.
 it.each(["", "short"])("refuses to start with a damaged file: %j", async (content) => {
   const dataDir = createTempFolder();
