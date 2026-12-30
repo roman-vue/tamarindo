@@ -35,6 +35,7 @@ const VIEWS: readonly View[] = [
   "welcome",
   "finish",
   "retention",
+  "invite",
   "settings",
   "tasks",
   "notes",
@@ -45,6 +46,7 @@ const VIEWS: readonly View[] = [
 ];
 /** These stay open until the user leaves them. */
 const KEPT_OPEN: readonly (View | undefined)[] = [
+  "invite",
   "settings",
   "tasks",
   "notes",
@@ -57,6 +59,7 @@ const FIRST_FIELD: Record<View, string> = {
   welcome: "welcome-no",
   finish: "finish-time",
   retention: "retention-later",
+  invite: "invite-no",
   settings: "track-workday",
   tasks: "tasks-back",
   notes: "search-all",
@@ -202,12 +205,25 @@ async function start(): Promise<void> {
         stepsExisting: element("ai-steps-existing"),
         stepList: element("ai-step-list"),
         leaveSteps: element<HTMLButtonElement>("ai-steps-back"),
+        testSteps: element<HTMLButtonElement>("ai-steps-test"),
+        none: element("ai-none"),
+        lookAgain: element<HTMLButtonElement>("ai-look-again"),
+        result: element("ai-result"),
+        resultTitle: element("ai-result-title"),
+        resultText: element("ai-result-text"),
+        tryIt: element("ai-try"),
+        tryText: element("ai-try-text"),
+        resultActions: element("ai-result-actions"),
+        testAgain: element<HTMLButtonElement>("ai-result-again"),
+        seeList: element<HTMLButtonElement>("ai-result-list"),
+        done: element<HTMLButtonElement>("ai-result-done"),
       },
       panel,
       locale,
       texts,
       run,
       showMessage,
+      leave: () => show(data.view),
     });
     note.value = data.draft;
     unsavedEdit = data.editDraft;
@@ -300,6 +316,10 @@ function show(next: View): void {
     element("schedule").hidden = !enabled && data.view !== "welcome";
     scheduleForm!.write(schedule);
     renderSave();
+  }
+  if (next === "invite") {
+    // Seeing it once is enough, no matter how the panel closes.
+    void panel.closeAiInvitation();
   }
   if (next === "finish") {
     const { session } = data.workday;
@@ -536,6 +556,15 @@ function listen(): void {
     show(data.view);
   });
 
+  onClick("invite-no", () => {
+    forgetInvitation();
+    show("main");
+  });
+  onClick("invite-yes", () => {
+    forgetInvitation();
+    show("ai");
+    return aiView.open();
+  });
   onClick("open-ai", () => {
     show("ai");
     return aiView.open();
@@ -562,6 +591,11 @@ function listen(): void {
     view = undefined;
     await reload();
   });
+}
+
+/** The data was read before it was shown, so it still says to show it. */
+function forgetInvitation(): void {
+  data = { ...data, view: "main" };
 }
 
 function saveSettings(): Promise<Result> {

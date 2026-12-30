@@ -95,6 +95,7 @@ export function createApiClient(port: number, token: string) {
 
     mcpAccess: () => request<McpAccessStatus>("GET", "/mcp-access"),
     changeMcpToken: () => request<McpAccessStatus>("POST", "/mcp-access/change-token"),
+    closeAiInvitation: () => request<McpAccessStatus>("POST", "/mcp-access/close-invitation"),
 
     companionSizes: () => request<CompanionSizes>("GET", "/companion/sizes"),
     saveCompanionSize: (display: string, scale: Scale) =>

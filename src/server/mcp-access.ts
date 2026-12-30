@@ -9,6 +9,8 @@ export interface McpAccessStatus {
   tokenFile: string;
   /** The last time that an AI used a tool. */
   lastUsedAt: string | null;
+  /** Whether to offer the connection. Once, and only if no AI ever used a tool. */
+  invite: boolean;
 }
 
 export interface McpAccessOptions {
@@ -29,6 +31,7 @@ export function createMcpAccess(options: McpAccessOptions) {
   const status = (): McpAccessStatus => ({
     tokenFile: current.path,
     lastUsedAt: repository.read(),
+    invite: repository.read() === null && !repository.wasInvited(),
   });
 
   return {
@@ -41,6 +44,11 @@ export function createMcpAccess(options: McpAccessOptions) {
       replaceMcpToken(dataDir, (next) => {
         current = next;
       });
+      return status();
+    },
+
+    closeInvitation(): McpAccessStatus {
+      repository.saveInvited();
       return status();
     },
 

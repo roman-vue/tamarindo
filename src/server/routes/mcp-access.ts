@@ -14,5 +14,9 @@ export function createMcpAccessRoutes(access: McpAccess): Router {
     sendData(res, access.changeToken());
   });
 
+  router.post("/mcp-access/close-invitation", (_req, res) => {
+    sendData(res, access.closeInvitation());
+  });
+
   return router;
 }

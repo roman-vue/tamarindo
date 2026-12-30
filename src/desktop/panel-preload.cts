@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld("panel", {
   previewRetention: (weeks: unknown) => ipcRenderer.invoke("panel:preview-retention", weeks),
   chooseRetention: (input: unknown) => ipcRenderer.invoke("panel:choose-retention", input),
   postponeRetention: () => ipcRenderer.invoke("panel:postpone-retention"),
+  closeAiInvitation: () => ipcRenderer.invoke("panel:close-ai-invitation"),
   loadAi: () => ipcRenderer.invoke("panel:load-ai"),
   planAi: (change: unknown) => ipcRenderer.invoke("panel:plan-ai", change),
   confirmAi: (planId: unknown) => ipcRenderer.invoke("panel:confirm-ai", planId),

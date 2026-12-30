@@ -13,18 +13,33 @@ export function describeClient({ installed, connection }: AiClient, texts: Panel
 }
 
 const RESULTS = {
-  connected: "aiTestConnected",
-  failed: "aiTestFailed",
-  missing: "aiTestMissing",
-  unchecked: "aiTestUnchecked",
+  connected: ["aiWorks", "aiWorksText"],
+  unchecked: ["aiUnchecked", "aiUncheckedText"],
+  failed: ["aiFailed", "aiFailedText"],
+  missing: ["aiMissing", "aiMissingText"],
+  noAnswer: ["aiNoAnswer", "aiNoAnswerText"],
 } as const;
 
-/** Says what was really checked, not more. */
-export function describeTest({ tools, client }: AiTest, name: string, texts: PanelTexts): string {
-  if (tools === null) return texts.aiTestNoAnswer;
-  return texts[RESULTS[client]]
-    .replace("{client}", () => name)
-    .replace("{tools}", () => String(tools));
+export interface TestResult {
+  title: string;
+  text: string;
+  /** What to ask the AI. Null when it would not work. */
+  tryIt: string | null;
+}
+
+/** Says what was really checked, not more, and what to do next. */
+export function describeTest(
+  { tools, client }: AiTest,
+  name: string,
+  texts: PanelTexts,
+): TestResult {
+  const result = tools === null ? "noAnswer" : client;
+  const write = (key: keyof PanelTexts) =>
+    texts[key].replaceAll("{client}", () => name).replaceAll("{tools}", () => String(tools));
+  const [title, text] = RESULTS[result];
+  // Asking the AI is also the way to check what the app cannot.
+  const canTry = result === "connected" || result === "unchecked";
+  return { title: write(title), text: write(text), tryIt: canTry ? write("aiTry") : null };
 }
 
 /** "Hoy, 10:42" on the same day, and the date on any other. */

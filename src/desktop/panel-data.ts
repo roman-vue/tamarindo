@@ -30,6 +30,7 @@ export async function loadPanelData(
   if (!settings.workday.answered) view = "welcome";
   else if (session && session.id === unansweredSessionId) view = "finish";
   else if (retention.ask) view = "retention";
+  else if (access.invite) view = "invite";
 
   return {
     view,

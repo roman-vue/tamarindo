@@ -294,6 +294,7 @@ PATCH  /work-sessions/:id             DELETE /work-sessions/:id
 GET    /retention        PUT  /retention
 GET    /retention/preview?weeks=      POST /retention/postpone
 GET    /mcp-access       POST /mcp-access/change-token
+POST   /mcp-access/close-invitation
 ```
 
 Without `status`, `GET /notes` returns the pending and the done ones.
@@ -318,6 +319,14 @@ The AI cannot edit, mark as done, archive or restore notes, or change the workda
 - If you turn the workday on with an AI connected, `overtime_report` appears when it connects again.
 
 ### Connecting an AI
+The assistant is *Settings > Connect an AI*:
+
+1. **Choose:** the three programs and the state of each one. If none is installed, it says so and can look again.
+2. **Confirm:** the exact commands, or the steps to copy.
+3. **Result:** it tests the connection by itself. It suggests something to ask the AI, or says what to do.
+
+The panel offers it once, after the question about the workday, and only if no AI has used Tamarindo. Any answer counts, also closing the panel. Then it is only in Settings.
+
 On Linux:
 
 | Program | How it connects | How it reads the token |
@@ -340,7 +349,7 @@ On Windows, the three start the stdio bridge, which reads the token:
 - If there is already a connection with that name, it says so and asks. Replacing is removing and creating again: if the second step fails, it says that the old one is gone.
 - The connection is called `tamarindo`; in development, `tamarindo-dev`, so it does not replace the real one.
 - The commands and the steps have the path of the token file, never the token. The page does not receive it either, and the output of the programs does not go to the logs.
-- "Test connection" makes a real MCP request and then asks the program. Codex has no way to check it, and the app says so. Claude Code does not start the bridge from a folder that you never trusted there, and then the test says that it could not be checked.
+- The test makes a real MCP request and then asks the program. It only says "It works" if the program confirms it. Codex has no way to check it, and the app says so. Claude Code does not start the bridge from a folder that you never trusted there, and then the test says that it could not be checked.
 - On Windows, "connected" in the list means that the settings of the program are the ones of this Tamarindo. Codex, and Claude Code from a folder without trust, did not try them.
 - "Change token" cuts off every AI. The new file has another name: with the same one, Claude Code would read it again and connect by itself.
 - "Last used by an AI" only stores the time of the last tool used, at most once a minute. Testing the connection does not count.

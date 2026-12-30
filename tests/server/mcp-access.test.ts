@@ -75,6 +75,37 @@ describe("change of token", () => {
   });
 });
 
+describe("invitation to connect an AI", () => {
+  const close = async ({ send }: TestServer) =>
+    (await send("POST", "/mcp-access/close-invitation")).body.data;
+
+  it("comes once, and not again after a restart", async () => {
+    const first = await startTestServer();
+    expect((await access(first)).invite).toBe(true);
+    expect((await close(first)).invite).toBe(false);
+    await first.close();
+    const second = await startTestServer({ dataDir: first.dataDir });
+    expect((await access(second)).invite).toBe(false);
+  });
+
+  it("does not come to someone who already uses an AI", async () => {
+    const server = await startTestServer();
+    const mcp = await connectMcp(server);
+    await mcp.toolNames();
+    expect((await access(server)).invite).toBe(true);
+    await mcp.call("current_state");
+    expect((await access(server)).invite).toBe(false);
+  });
+
+  it("cannot be closed by an AI", async () => {
+    const server = await startTestServer();
+    const headers = { authorization: `Bearer ${server.mcpToken}` };
+    const { status } = await server.send("POST", "/mcp-access/close-invitation", { headers });
+    expect(status).toBe(401);
+    expect((await access(server)).invite).toBe(true);
+  });
+});
+
 describe("last use by an AI", () => {
   it("only counts tools, not a connection test or the panel", async () => {
     const server = await startTestServer();

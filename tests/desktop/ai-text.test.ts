@@ -17,12 +17,32 @@ describe("AI texts", () => {
   it("only says that it works when the program connected", () => {
     const say = (tools: number | null, client: "connected" | "failed" | "missing" | "unchecked") =>
       describeTest({ tools, client }, "Codex", texts);
-    expect(say(6, "connected")).toBe("Funciona: Codex se conectó. Tamarindo le ofrece 6 herramientas.");
+    expect(say(6, "connected")).toMatchObject({
+      title: "Funciona",
+      text: "Codex se conectó. Tamarindo le ofrece 6 herramientas.",
+    });
     for (const client of ["failed", "missing", "unchecked"] as const) {
-      expect(say(6, client)).not.toMatch(/Funciona/);
-      expect(say(6, client)).toContain("Codex");
+      const { title, text } = say(6, client);
+      expect(title).not.toMatch(/Funciona/);
+      expect(text).toContain("Codex");
     }
-    expect(say(null, "unchecked")).toBe(texts.aiTestNoAnswer);
+    expect(say(null, "connected").title).toBe(texts.aiNoAnswer);
+  });
+
+  it("says what to do next, and only suggests a request that can work", () => {
+    for (const language of ["es", "en"]) {
+      const { panel } = messagesFor(language);
+      const results = (["connected", "unchecked", "failed", "missing"] as const).map((client) =>
+        describeTest({ tools: 6, client }, "Codex", panel),
+      );
+      const noAnswer = describeTest({ tools: null, client: "unchecked" }, "Codex", panel);
+      expect(results.map(({ tryIt }) => tryIt !== null)).toEqual([true, true, false, false]);
+      expect(noAnswer.tryIt).toBeNull();
+      // Nothing is left to fill in, and each case has its own explanation.
+      const texts = [...results, noAnswer].map(({ title, text }) => `${title} ${text}`);
+      expect(JSON.stringify([results, noAnswer])).not.toMatch(/[{]\w+[}]/);
+      expect(new Set(texts).size).toBe(5);
+    }
   });
 
   it("does not call a missing program disconnected", () => {

@@ -303,6 +303,9 @@ export function createPanelActions(options: PanelActionsOptions): Record<string,
         options.copyText(code);
       },
     ),
+    "panel:close-ai-invitation": action(nothing, async () => {
+      await api.closeAiInvitation();
+    }),
     "panel:change-ai-token": action(nothing, async () => {
       await api.changeMcpToken();
     }),
