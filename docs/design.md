@@ -338,10 +338,12 @@ The AI cannot edit, mark as done, archive or restore notes, or change the workda
 ### The stdio bridge
 A trial for version 1.1. The AI program starts `Tamarindo.exe` with `ELECTRON_RUN_AS_NODE=1`, and it runs `src/bridge` as Node, so the user does not need to install Node. The arguments are the address of `/mcp` and the exact path of the token file.
 
-- It only passes messages: each line of stdin is a request to `/mcp`, and only MCP messages go to stdout. It has no rules and does not use the MCP SDK, so it stays light.
+- While Tamarindo is open it only passes messages: each line of stdin is a request to `/mcp`, and only MCP messages go to stdout. It has no rules and does not use the MCP SDK, so it stays light.
 - It only accepts an address like `http://127.0.0.1:4780/mcp`, so the token never leaves the computer.
 - It reads the token for each message and never writes it. If the file does not have a token, it sends nothing. After "Change token" it stops working, like every other connection.
-- If Tamarindo is closed, does not answer or does not accept the token, each request gets a clear error. It remembers no failure, so it works again when Tamarindo opens.
+- It always accepts the connection. AI programs try it once, and would forget Tamarindo until they restart. If Tamarindo is closed, does not answer or does not accept the token, the bridge answers by itself, with a fixed list of tools (`src/bridge/tools.ts`). Only using a tool says what is wrong. The exception is a program that only speaks the newest protocol (2026-07-28): while Tamarindo is closed it cannot connect, because the bridge asks for the older handshake.
+- It tries again with each message, so it works when Tamarindo opens, without connecting again. Then it tells the AI that the list of tools changed, if the AI got the fixed one when it connected.
+- The fixed list always has `overtime_report`. The server only has it while the workday is tracked, so without tracking it gives an error. A test compares both lists.
 - It ends when the AI program closes stdin.
 - Linux connects as before, without the bridge.
 

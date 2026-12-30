@@ -69,19 +69,25 @@ async function main(): Promise<void> {
 
   const wrongFile = join(root, "wrong token");
   writeFileSync(wrongFile, "x".repeat(43));
-  await assert.rejects(connect(wrongFile), /did not accept the token/);
-  ok("explains a wrong token");
+  const wrong = await connect(wrongFile);
+  assert.equal((await wrong.client.listTools()).tools.length, TOOLS.length);
+  await expectFailure(wrong.client, /did not accept the token/);
+  await wrong.client.close();
+  ok("accepts a wrong token, and explains it when a tool is used");
 
   await stopApp!();
   const closedAt = performance.now();
-  await assert.rejects(client.listTools(), /Tamarindo is closed/);
+  await expectFailure(client, /Tamarindo is closed/);
   const closedMs = performance.now() - closedAt;
-  await assert.rejects(connect(tokenFile), /Tamarindo is closed/);
-  ok("explains that Tamarindo is closed");
+  const early = await connect(tokenFile, "auto");
+  assert.equal((await early.client.listTools()).tools.length, TOOLS.length);
+  await expectFailure(early.client, /Tamarindo is closed/);
+  ok("connects with Tamarindo closed, and explains it when a tool is used");
 
   await startApp();
-  assert.equal((await client.listTools()).tools.length, TOOLS.length);
-  ok("works again when Tamarindo opens, in the same process");
+  for (const open of [client, early.client]) await callTool(open, "current_state", {});
+  await early.client.close();
+  ok("both work when Tamarindo opens, without connecting again");
 
   const endAt = performance.now();
   await client.close();
@@ -141,7 +147,7 @@ function findFile(prefix: string): string {
   return join(data, readdirSync(data).find((name) => name.startsWith(prefix))!);
 }
 
-async function connect(tokenFile: string, era: "modern" | "legacy" = "legacy") {
+async function connect(tokenFile: string, era: "modern" | "legacy" | "auto" = "legacy") {
   const errors: string[] = [];
   const transport = new StdioClientTransport({
     command: executable,
@@ -152,7 +158,7 @@ async function connect(tokenFile: string, era: "modern" | "legacy" = "legacy") {
   transport.stderr!.on("data", (chunk) => errors.push(String(chunk)));
   const client = new Client(
     { name: "tamarindo-check", version: "1.0.0" },
-    { versionNegotiation: { mode: era === "modern" ? { pin: "2026-07-28" } : "legacy" } },
+    { versionNegotiation: { mode: era === "modern" ? { pin: "2026-07-28" } : era } },
   );
   // Also anything in stdout that is not a message.
   client.onerror = (error) => errors.push(error.message);
@@ -167,6 +173,13 @@ async function callTool(client: Client, name: string, input: Record<string, unkn
   const [block] = content;
   assert.ok(!isError && block?.type === "text", `${name} failed`);
   return block.text;
+}
+
+async function expectFailure(client: Client, reason: RegExp): Promise<void> {
+  const { content, isError } = await client.callTool({ name: "current_state", arguments: {} });
+  const [block] = content;
+  assert.ok(isError && block?.type === "text", "the tool did not fail");
+  assert.match(block.text, reason);
 }
 
 function readMemory(pid: number): string {
