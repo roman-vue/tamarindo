@@ -135,7 +135,7 @@ Phone (v2) ──────────HTTP──┘   127.0.0.1
 - **Only one process opens the database.** The API and MCP call the same services; no business rule is repeated.
 - **The services announce each saved change** (`src/core/changes.ts`). They only say what changed; the window reads the data through HTTP. So it reacts to the AI without asking more often.
 - **The server works without Electron**, so it is tested alone.
-- MCP goes over HTTP in `/mcp`. If a client only accepts stdio, version 2 can add an adapter.
+- MCP goes over HTTP in `/mcp`. For Windows there is also a stdio bridge (see "The stdio bridge").
 
 ## Folders
 ```
@@ -143,6 +143,7 @@ src/
   core/      rules: notes, tasks, pomodoro, workday, mood (no HTTP, MCP or Electron)
   db/        schema and repositories
   server/    HTTP API, authentication, /mcp
+  bridge/    passes MCP messages from stdio to /mcp
   desktop/   Electron: windows, tray, character
 tests/
 ```
@@ -332,7 +333,17 @@ The AI cannot edit, mark as done, archive or restore notes, or change the workda
 - "Change token" cuts off every AI. The new file has another name: with the same one, Claude Code would read it again and connect by itself.
 - "Last used by an AI" only stores the time of the last tool used, at most once a minute. Testing the connection does not count.
 - **Limit:** an AI with access to the terminal runs as your user and could read your files. Tamarindo only controls what it does through MCP.
-- The commands and the steps are for Linux and macOS. Windows needs another way to read the file.
+- The commands and the steps are for Linux. Windows needs another way to read the file: the bridge, which the app does not offer yet.
+
+### The stdio bridge
+A trial for version 1.1. The AI program starts `Tamarindo.exe` with `ELECTRON_RUN_AS_NODE=1`, and it runs `src/bridge` as Node, so the user does not need to install Node. The arguments are the address of `/mcp` and the exact path of the token file.
+
+- It only passes messages: each line of stdin is a request to `/mcp`, and only MCP messages go to stdout. It has no rules and does not use the MCP SDK, so it stays light.
+- It only accepts an address like `http://127.0.0.1:4780/mcp`, so the token never leaves the computer.
+- It reads the token for each message and never writes it. If the file does not have a token, it sends nothing. After "Change token" it stops working, like every other connection.
+- If Tamarindo is closed, does not answer or does not accept the token, each request gets a clear error. It remembers no failure, so it works again when Tamarindo opens.
+- It ends when the AI program closes stdin.
+- Linux connects as before, without the bridge.
 
 ## Summary of the day
 - It uses the local day: created notes, finished pomodoros, tasks done that day, the ones still pending and, while it is tracked, the time worked and the overtime.
@@ -353,6 +364,7 @@ With tracking off, Tamarindo is only happy or calm: rules 1 and 3 need an active
 - A random token, created on the first start and required by the API. MCP has its own, so the AI cannot use the other routes.
 - `Host` and `Origin` are checked, so a website open in the browser cannot use the API.
 - Every input is validated, and the queries have parameters.
+- **The `runAsNode` fuse is on, only in the Windows package.** The bridge needs it: without it, `Tamarindo.exe` ignores `ELECTRON_RUN_AS_NODE`. The risk: another program of your user can start `Tamarindo.exe` to run its own code under the name of Tamarindo, and a firewall or an antivirus that trusts the app would trust that code too. It does not give more permissions: that program could already run code and read your files. The other fuses do not change, and Linux keeps this one off.
 - It does not record keys or take screenshots.
 - If you connect a cloud AI, what it reads leaves your computer. Do not keep confidential data or passwords in the notes.
 

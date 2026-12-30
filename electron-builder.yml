@@ -34,15 +34,4 @@ win:
       arch: [x64]
   icon: src/desktop/assets/icon.png
   artifactName: tamarindo-${version}-${arch}-setup.${ext}
-mac:
-  target:
-    - target: dmg
-      arch: [arm64]
-  category: public.app-category.productivity
-  icon: src/desktop/assets/icon.png
-  artifactName: tamarindo-${version}-${arch}.${ext}
-  # Without a certificate. Apple Silicon only opens apps with some signature, and
-  # this one does not work with the hardened runtime.
-  identity: "-"
-  hardenedRuntime: false
 publish: null

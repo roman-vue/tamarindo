@@ -1,6 +1,6 @@
 name: Release
 
-# Creates a draft with the three packages. A person checks it and publishes it.
+# Creates a draft with the two packages. A person checks it and publishes it.
 on:
   push:
     tags: ["v*"]
@@ -19,7 +19,6 @@ jobs:
         include:
           - { name: linux, os: ubuntu-latest, script: "package:linux", file: "*.AppImage" }
           - { name: windows, os: windows-latest, script: "package:win", file: "*.exe" }
-          - { name: macos, os: macos-latest, script: "package:mac", file: "*.dmg" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,7 +57,7 @@ jobs:
       - name: Write the checksums
         working-directory: packages
         run: |
-          test "$(ls | wc -l)" -eq 3
+          test "$(ls | wc -l)" -eq 2
           sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS"
           mv "$RUNNER_TEMP/SHA256SUMS" .
           cat SHA256SUMS
@@ -72,11 +71,10 @@ jobs:
           | --- | --- |
           | Linux (x64), `.AppImage` | Tested on Manjaro with X11 |
           | Windows (x64), `.exe` | **Not tested** |
-          | macOS (Apple Silicon), `.dmg` | **Not tested** |
 
           "Not tested" means that the automated tests pass there, but nobody has used the app on that system yet.
 
-          - **The packages are not signed.** Windows and macOS will warn you or block the app. Compare your file with `SHA256SUMS` first.
+          - **The packages are not signed.** Windows will warn you or block the app. Compare your file with `SHA256SUMS` first.
           - **Connecting an AI does not work on Windows yet.**
 
           How to install it: https://github.com/roman-vue/tamarindo#install

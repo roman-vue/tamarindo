@@ -34,15 +34,11 @@ Download the file for your system from [Releases](https://github.com/roman-vue/t
 | --- | --- | --- |
 | Linux (x64) | `.AppImage` | Tested on Manjaro with X11 |
 | Windows (x64) | `.exe` | Tested on Windows 10 for a full workday |
-| macOS (Apple Silicon) | `.dmg` | **Beta:** looking for testers |
 
-On macOS the automated tests pass, but nobody has used the app there yet. If you try it, [tell me how it went](https://github.com/roman-vue/tamarindo/issues).
-
-**The packages are not signed**, so Windows and macOS will warn you or block the app. Check the file first. Download `SHA256SUMS` to the same folder:
+**The packages are not signed**, so Windows will warn you or block the app. Check the file first. Download `SHA256SUMS` to the same folder:
 
 ```bash
-sha256sum --check --ignore-missing SHA256SUMS       # Linux
-shasum -a 256 --check --ignore-missing SHA256SUMS   # macOS
+sha256sum --check --ignore-missing SHA256SUMS   # Linux
 ```
 
 On Windows, compare the result of `Get-FileHash <file>` in PowerShell with the line in `SHA256SUMS`.
@@ -51,7 +47,6 @@ Then:
 
 - **Linux:** right click the file, open *Properties > Permissions* and allow it to run as a program. Then double click it. In a terminal: `chmod +x tamarindo-*.AppImage`.
 - **Windows:** in the SmartScreen warning, choose *More info* and *Run anyway*.
-- **macOS:** try to open it once. Then go to *System Settings > Privacy & Security* and choose *Open Anyway*.
 
 ## Connect an AI
 
@@ -60,7 +55,7 @@ Open the panel, then *Settings > Connect an AI*. Tamarindo must be open while th
 - **Claude Code:** one click. Tamarindo shows the exact commands and waits for your yes.
 - **OpenCode and Codex:** steps to copy.
 
-> Connecting an AI **does not work on Windows yet**: the commands and the steps are for Linux and macOS.
+> Connecting an AI **does not work on Windows yet**: the commands and the steps are for Linux.
 
 | Tool | What it does |
 | --- | --- |
@@ -109,7 +104,7 @@ The details are in [docs/design.md](docs/design.md).
 - It does not record keys or take screenshots. The logs never have the text of your notes or the token.
 - **A cloud AI receives what it reads.** If you connect one, the notes and tasks that it asks for leave your computer. Do not keep passwords or confidential data in them.
 - An AI with access to your terminal runs as you, and could read your files. Tamarindo only controls what goes through MCP.
-- The data is not encrypted. On Linux and macOS, only your user can read the files.
+- The data is not encrypted. On Linux, only your user can read the files.
 
 ## Performance
 
@@ -126,9 +121,10 @@ All the numbers, the worst cases and how to repeat them are in [docs/performance
 
 ## Known limits
 
-- The macOS version is a beta. On Windows, the pomodoro, the tasks and the notes were used for a full day, but the workday was not. The packages are not signed.
+- On Windows, the pomodoro, the tasks and the notes were used for a full day, but the workday was not. The packages are not signed.
 - Connecting an AI does not work on Windows yet.
-- There is no package for Macs with Intel, and there are no automatic updates.
+- macOS is not supported: the `.dmg` of version 1.0.0 will not get updates.
+- There are no automatic updates.
 - With thousands of notes, a search that matches almost all of them can take a little more than 100 ms.
 - Date fields and the folder dialog follow the language of the system, not the one in Settings.
 - Only the current schedule is stored: if you change it, the overtime of past days is calculated again.

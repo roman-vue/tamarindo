@@ -22,8 +22,7 @@
     "build": "node -e \"fs.rmSync('dist/build',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && tsc -p src/desktop/page",
     "desktop": "npm run build && electron .",
     "package:linux": "npm run build && electron-builder --linux --publish never",
-    "package:win": "npm run build && electron-builder --win --publish never",
-    "package:mac": "npm run build && electron-builder --mac --publish never",
+    "package:win": "npm run build && electron-builder --win --publish never -c.electronFuses.runAsNode=true",
     "measure": "node scripts/measure.ts"
   },
   "devDependencies": {
