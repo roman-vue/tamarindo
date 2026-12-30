@@ -133,8 +133,10 @@ export function createAiClients(options: AiClientsOptions) {
       if (found.connection === "working" && !found.tried) return "unchecked";
       return found.connection === "working" ? "connected" : "failed";
     }
-    // Codex has no command to try a connection.
-    if (id === "codex") return "unchecked";
+    if (id === "codex") {
+      // It has no command to try a connection, but it says if there is none.
+      return (await findConnection(id, program)).connection === "none" ? "missing" : "unchecked";
+    }
     const list = async () => readOpenCodeList(await run(program, ["mcp", "list"]), name);
     const first = await list();
     if (first !== "missing" || !(await isInOpenCodeFiles())) return first;

@@ -411,6 +411,12 @@ onUnix.describe("test of a connection", () => {
     programs.install("codex", "exit 0");
     expect(await ai.test("codex")).toEqual({ tools: 6, client: "unchecked" });
   });
+
+  it("says that the connection of Codex is missing, because it can know that", async () => {
+    const { ai, programs } = await setup();
+    programs.install("codex", FAKE_STDIO);
+    expect(await ai.test("codex")).toEqual({ tools: 6, client: "missing" });
+  });
 });
 
 onUnix.describe("steps to copy", () => {

@@ -64,8 +64,8 @@ export function createAiView(options: AiViewOptions) {
   let origin: HTMLElement | null = null;
   /** The one of the steps or the result. */
   let current: AiClient | null = null;
-  /** Leaving a test forgets its answer. */
-  let lastTest = 0;
+  /** Changes with each step, so a late answer does not move the user. */
+  let step = 0;
 
   accept.addEventListener("click", () => void onAccept?.());
   elements.cancel.addEventListener("click", goHome);
@@ -74,13 +74,11 @@ export function createAiView(options: AiViewOptions) {
   for (const button of [elements.testSteps, elements.testAgain]) {
     button.addEventListener("click", () => void (current && test(current)));
   }
-  elements.seeList.addEventListener("click", async () => {
-    await refresh();
-    goHome();
-  });
+  elements.seeList.addEventListener("click", leaveResult);
   elements.done.addEventListener("click", leave);
   changeToken.addEventListener("click", () => {
     origin = changeToken;
+    step++;
     ask({ title: texts.aiChangeTitle, text: texts.aiChangeText, accept: texts.aiChangeToken });
     onAccept = async () => {
       if (!(await run(accept, panel.changeAiToken()))) return;
@@ -94,9 +92,16 @@ export function createAiView(options: AiViewOptions) {
 
   function goHome(): void {
     onAccept = null;
-    lastTest++;
+    step++;
     showOnly(home);
     (origin?.isConnected ? origin : changeToken).focus();
+  }
+
+  /** What the list said may have changed with the new connection. */
+  function leaveResult(): void {
+    goHome();
+    void look();
+    changeToken.focus();
   }
 
   async function finish(message: string): Promise<void> {
@@ -128,13 +133,19 @@ export function createAiView(options: AiViewOptions) {
     action: AiPlan["action"],
   ): Promise<void> {
     origin = button;
+    const asked = ++step;
     const planned = await run(button, panel.planAi({ client: client.id, action }));
-    if (!planned) return;
+    if (!planned || asked !== step) return;
     const plan = planned.data;
     ask({ ...describePlan(plan), plan });
     onAccept = async () => {
       onAccept = null;
       const done = await run(accept, panel.confirmAi(plan.id));
+      if (asked !== step) {
+        // The user left, but the command had started.
+        await refresh(false);
+        return;
+      }
       if (done) {
         if (action === "connect") await test(client);
         else await finish(texts.aiDisconnected.replace("{client}", () => client.name));
@@ -162,7 +173,7 @@ export function createAiView(options: AiViewOptions) {
   /** The last step of the assistant, also from the list. */
   async function test(client: AiClient): Promise<void> {
     current = client;
-    const id = ++lastTest;
+    const id = ++step;
     showMessage("");
     elements.resultTitle.textContent = texts.aiTesting.replace("{client}", () => client.name);
     for (const part of [elements.resultText, elements.tryIt, elements.resultActions]) {
@@ -170,7 +181,7 @@ export function createAiView(options: AiViewOptions) {
     }
     showOnly(result);
     const tested = await panel.testAi(client.id);
-    if (id !== lastTest) return;
+    if (id !== step) return;
     if (!tested.ok) {
       await refresh(false);
       goHome();
@@ -191,9 +202,10 @@ export function createAiView(options: AiViewOptions) {
 
   async function openSteps(button: HTMLButtonElement, client: AiClient): Promise<void> {
     origin = button;
-    current = client;
+    const asked = ++step;
     const loaded = await run(button, panel.aiSteps(client.id));
-    if (!loaded) return;
+    if (!loaded || asked !== step) return;
+    current = client;
     elements.stepsTitle.textContent = `${texts.aiStepsTitle} ${client.name}`;
     elements.testSteps.hidden = !client.installed;
     elements.stepsExisting.hidden = client.connection !== "found";
@@ -293,7 +305,7 @@ export function createAiView(options: AiViewOptions) {
   return {
     async open(): Promise<void> {
       onAccept = null;
-      lastTest++;
+      step++;
       showOnly(home);
       await look();
     },
@@ -303,7 +315,8 @@ export function createAiView(options: AiViewOptions) {
     /** Leaves the question or the steps. True if there was one. */
     cancelEditing(): boolean {
       if (home.hidden === false) return false;
-      goHome();
+      if (result.hidden) goHome();
+      else leaveResult();
       return true;
     },
   };

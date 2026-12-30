@@ -458,7 +458,9 @@ function listen(): void {
   onClick("close", () => panel.close());
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
-    const views = [tasksView, notesView, routinesView, historyView, retentionView, aiView];
+    // The assistant keeps its last step when the user leaves it from there.
+    const assistant = view === "ai" ? aiView : null;
+    const views = [tasksView, notesView, routinesView, historyView, retentionView, assistant];
     if (views.some((open) => open?.cancelEditing())) return;
     void leave();
   });

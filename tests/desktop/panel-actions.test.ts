@@ -423,6 +423,21 @@ describe("first run and settings", () => {
     expect((await load()).view).toBe("main");
   });
 
+  it("asks about an open workday and the old history before offering an AI", async () => {
+    const { call, load, restart, setTime } = await setup();
+    await call("enable-workday", [MONDAY]);
+    await call("add-task", "Old");
+    await call("mark-task-done", 1);
+    await call("start-work", null);
+    setTime("2027-06-30T15:00:00.000Z");
+    restart((await load()).workday.session.id);
+    expect((await load()).view).toBe("finish");
+    await call("finish-work-at", "2026-12-21T22:00:00.000Z");
+    expect((await load()).view).toBe("retention");
+    await call("postpone-retention");
+    expect((await load()).view).toBe("invite");
+  });
+
   it("can turn tracking on later, change the schedule and turn it off", async () => {
     const { call, load } = await setup();
     await call("decline-workday");
