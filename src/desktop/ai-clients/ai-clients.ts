@@ -15,6 +15,7 @@ import {
   commandsFor,
   describeCommand,
   openCodeSteps,
+  RUN_AS_NODE,
   type AiCommands,
   type AiConnection,
   type Bridge,
@@ -255,7 +256,10 @@ export function readClaudeAnswer(
   const tried = !status.includes("Not checked");
   // It does not start a program from a folder that the user never trusted there.
   const works = command
-    ? program === command[0] && args === command.slice(1).join(" ") && !status.startsWith("✘")
+    ? program === command[0] &&
+      args === command.slice(1).join(" ") &&
+      // Not the mark before the words, which may change without a terminal.
+      (!tried || /\bConnected\b/.test(status))
     : url === target.url && status.startsWith("✔");
   return {
     connection: works ? "working" : "other",
@@ -278,7 +282,10 @@ export function readCodexAnswer({ exitCode, output }: CommandResult, target: AiC
     const { enabled, transport } = JSON.parse(json);
     const own = [transport.command, ...(transport.args ?? [])];
     const works =
-      enabled !== false && own.length === command.length && own.every((arg, i) => arg === command[i]);
+      enabled !== false &&
+      transport.env?.[RUN_AS_NODE] === "1" &&
+      own.length === command.length &&
+      own.every((arg, i) => arg === command[i]);
     return {
       connection: works ? "working" : "other",
       current: hideSecrets(transport.url ?? "") ?? transport.command ?? null,

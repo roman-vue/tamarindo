@@ -340,8 +340,8 @@ On Windows, the three start the stdio bridge, which reads the token:
 - If there is already a connection with that name, it says so and asks. Replacing is removing and creating again: if the second step fails, it says that the old one is gone.
 - The connection is called `tamarindo`; in development, `tamarindo-dev`, so it does not replace the real one.
 - The commands and the steps have the path of the token file, never the token. The page does not receive it either, and the output of the programs does not go to the logs.
-- "Test connection" makes a real MCP request and then asks the program. Codex has no way to check it, and the app says so. Claude Code does not start the bridge from a folder that you never trusted there, and then the app does not say that it connected.
-- On Windows, "connected" for Codex means that its settings are the ones of this Tamarindo.
+- "Test connection" makes a real MCP request and then asks the program. Codex has no way to check it, and the app says so. Claude Code does not start the bridge from a folder that you never trusted there, and then the test says that it could not be checked.
+- On Windows, "connected" in the list means that the settings of the program are the ones of this Tamarindo. Codex, and Claude Code from a folder without trust, did not try them.
 - "Change token" cuts off every AI. The new file has another name: with the same one, Claude Code would read it again and connect by itself.
 - "Last used by an AI" only stores the time of the last tool used, at most once a minute. Testing the connection does not count.
 - **Limit:** an AI with access to the terminal runs as your user and could read your files. Tamarindo only controls what it does through MCP.

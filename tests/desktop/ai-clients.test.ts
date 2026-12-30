@@ -303,8 +303,13 @@ onUnix.describe("in Windows", () => {
     expect((await ai.test("claude-code")).client).toBe("connected");
     programs.write("status", "- Not checked (folder not trusted; run `claude` here)");
     expect((await ai.test("claude-code")).client).toBe("unchecked");
-    programs.write("status", "✘ Failed to connect");
-    expect((await ai.test("claude-code")).client).toBe("failed");
+    // The mark may be another one without a terminal, so only the words count.
+    for (const status of ["✘ Failed to connect", "× Failed to connect", "! Needs authentication", " "]) {
+      programs.write("status", status);
+      expect((await ai.test("claude-code")).client).toBe("failed");
+    }
+    programs.write("status", "√ Connected");
+    expect((await ai.test("claude-code")).client).toBe("connected");
   });
 
   it("only has steps for OpenCode, which cannot remove a connection", async () => {
@@ -335,6 +340,11 @@ onUnix.describe("in Windows", () => {
       expect(remove!.code).toMatch(new RegExp(`^${program} mcp remove `));
       expect(add!.code).toMatch(new RegExp(`^${program} mcp add .* '--' 'C:.*O''Neil`));
     }
+  });
+
+  it("writes every kind of single quote for PowerShell", () => {
+    const text = describeCommand("x", ["O'Neil", "O’Neil", "a b"], "powershell");
+    expect(text).toBe("x 'O''Neil' 'O’’Neil' 'a b'");
   });
 
   it("finds the real program behind the .cmd of npm, and never the .cmd", () => {
@@ -475,12 +485,15 @@ describe("answers of the programs", () => {
     const target = { ...TARGET, bridge };
     const read = (change: object, enabled = true) => {
       const args = ["main.js", TARGET.url, TARGET.tokenFile];
-      const transport = { type: "stdio", command: "T.exe", args, ...change };
+      const env = { ELECTRON_RUN_AS_NODE: "1" };
+      const transport = { type: "stdio", command: "T.exe", args, env, ...change };
       const json = JSON.stringify({ name: "tamarindo", enabled, transport }, null, 2);
       return readCodexAnswer({ exitCode: 0, output: `${json}\n\nWARNING: {something}` }, target);
     };
     expect(read({}).connection).toBe("working");
     expect(read({}, false).connection).toBe("other");
+    // Without it, Codex would open the app and not the bridge.
+    expect(read({ env: null }).connection).toBe("other");
     expect(read({ args: ["main.js", OLD_URL, TARGET.tokenFile] }).connection).toBe("other");
     const remote = read({ command: undefined, args: undefined, url: "https://me:pass@x.test/mcp?key=1" });
     expect(remote).toMatchObject({ connection: "other", current: "https://x.test/mcp" });

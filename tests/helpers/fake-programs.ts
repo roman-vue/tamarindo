@@ -73,7 +73,7 @@ case "$2" in
       echo '  "transport": {'
       printf '    "type": "stdio", "command": "%s", "args": [' "$(sed 's/\\\\/\\\\\\\\/g' "$STATE/program")"
       sed 's/\\\\/\\\\\\\\/g; s/.*/"&"/' "$STATE/args" | paste -sd, -
-      echo '  ] }'
+      printf '  ], "env": {"%s"} }\\n' "$(sed 's/=/":"/' "$STATE/env" 2>/dev/null || echo 'NONE":"')"
       echo '}'
       echo "WARNING: something" >&2
     else
@@ -81,13 +81,16 @@ case "$2" in
       echo "  Scope: User config (available in all your projects)"
       echo "  Status: $(cat "$STATE/status" 2>/dev/null || echo "✔ Connected")"
       echo "  Type: stdio"
-      echo "  Command: $(cat "$STATE/program")"
-      echo "  Args: $(paste -sd' ' "$STATE/args")"
+      # Not echo: some shells change the backslashes of a Windows path.
+      printf '  Command: %s\\n' "$(cat "$STATE/program")"
+      printf '  Args: %s\\n' "$(paste -sd' ' "$STATE/args")"
     fi ;;
   add)
-    while [ "$1" != "--" ]; do shift; done
+    # The last option is the variable, like NAME=1.
+    while [ "$1" != "--" ]; do printf '%s' "$1" > "$STATE/env"; shift; done
     printf '%s' "$2" > "$STATE/program"
     shift 2
-    printf '%s\\n' "$@" > "$STATE/args" ;;
+    printf '%s\\n' "$@" > "$STATE/args"
+    echo "✔ Connected" > "$STATE/status" ;;
   remove) rm "$STATE/program" ;;
 esac`;

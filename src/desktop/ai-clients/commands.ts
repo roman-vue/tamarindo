@@ -20,7 +20,7 @@ export interface AiCommands {
   remove: string[];
 }
 
-const RUN_AS_NODE = "ELECTRON_RUN_AS_NODE";
+export const RUN_AS_NODE = "ELECTRON_RUN_AS_NODE";
 
 /** Like a person would write it in a terminal. Only to show it: nothing runs this text. */
 export function describeCommand(
@@ -31,7 +31,8 @@ export function describeCommand(
   const write = (arg: string) => {
     // PowerShell may remove a "--" without quotes.
     if (/^[\w./:=-]+$/.test(arg) && !(terminal === "powershell" && arg === "--")) return arg;
-    return terminal === "powershell" ? `'${arg.replaceAll("'", "''")}'` : quote(arg);
+    // PowerShell also takes the curly ones for a single quote.
+    return terminal === "powershell" ? `'${arg.replace(/['‘’‚‛]/g, "$&$&")}'` : quote(arg);
   };
   return [program, ...args.map(write)].join(" ");
 }
