@@ -1,6 +1,5 @@
 import { readFile } from "node:fs/promises";
 import { request, type ClientRequest, type IncomingMessage } from "node:http";
-import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 
 const PROTOCOL_VERSION_KEY = "io.modelcontextprotocol/protocolVersion";
@@ -138,20 +137,20 @@ export async function runBridge(options: BridgeOptions): Promise<void> {
     return response;
   }
 
-  const lines = createInterface({ input, crlfDelay: Infinity });
-  const stop = () => {
-    lines.close();
-    input.destroy();
-  };
   // The AI program may end without closing the input first.
-  output.on("error", stop);
-  input.on("error", stop);
-  await new Promise<void>((resolve) => {
-    lines.on("line", (line) => {
-      if (line.trim() !== "") void handle(line);
-    });
-    lines.once("close", resolve);
-  });
+  output.on("error", () => input.destroy());
+  input.setEncoding("utf8");
+  let rest = "";
+  try {
+    // Not readline: it also ends a line at U+2028, which a note may have.
+    for await (const chunk of input) {
+      const lines = (rest + chunk).split("\n");
+      rest = lines.pop()!;
+      for (const line of lines) if (line.trim() !== "") void handle(line);
+    }
+  } catch {
+    // The input broke, so nobody is there.
+  }
   closing.abort();
 }
 

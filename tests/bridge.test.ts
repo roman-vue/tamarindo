@@ -207,6 +207,17 @@ it("answers a line that is not a message, and nothing to a notification", async 
   expect(bridge.written.map(({ id }) => id)).toEqual([null, null, 1]);
 });
 
+// JSON allows them, and they come in text pasted from the web. Some readers end a line there.
+it.each(["\u2028", "\u2029"])("keeps a message with %j in one piece", async (separator) => {
+  const server = await startTestServer();
+  const bridge = startBridge(urlOf(server.port), tokenFileOf(server.dataDir));
+  const content = `one${separator}two`;
+  const params = { name: "create_note", arguments: { content } };
+  const answer = await bridge.send({ jsonrpc: "2.0", id: 1, method: "tools/call", params });
+  expect(answer).toMatchObject({ id: 1, result: {} });
+  expect((await server.send("GET", "/notes")).body.data).toMatchObject([{ content }]);
+});
+
 it("ends when the AI program closes the input, even with a request waiting", async () => {
   let arrived = () => {};
   const arrival = new Promise<void>((resolve) => (arrived = resolve));
