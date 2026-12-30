@@ -10,6 +10,7 @@ import type { WorkdayService } from "../core/workday.ts";
 import { describeError, toHttpError } from "./errors.ts";
 import type { Logger } from "./logger.ts";
 import type { McpAccess } from "./mcp-access.ts";
+import { describeServer, SERVER_INFO } from "./mcp-info.ts";
 import {
   createNoteBody,
   noInput,
@@ -19,7 +20,6 @@ import {
   summaryQuery,
 } from "./validation.ts";
 
-const SERVER_INFO = { name: "tamarindo", version: "1.0.0" };
 // Keeps the answers short for the AI. The HTTP API has no limit.
 const MAX_NOTES = 20;
 const MAX_TASKS = 20;
@@ -54,12 +54,7 @@ function createToolServer(options: McpOptions): McpServer {
   const server = new McpServer(SERVER_INFO, {
     // Without change notices, no client keeps a stream open and delays the shutdown.
     capabilities: { tools: { listChanged: false } },
-    instructions:
-      "Tamarindo keeps the user's notes, pomodoros and work time. " +
-      `Timestamps are in UTC and days are local dates in ${timeZone}. ` +
-      "Fields ending in Ms are milliseconds. " +
-      "A task is what the user does, and a note is something to remember. " +
-      "Work, pomodoros and done tasks before historyDeletedBefore were deleted: they are unknown, not zero.",
+    instructions: describeServer(timeZone),
   });
 
   // Without it, the AI would say "no overtime" about a week that is gone.

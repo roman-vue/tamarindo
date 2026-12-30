@@ -5,15 +5,38 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join, resolve } from "node:path";
 import { PassThrough } from "node:stream";
-import { Client } from "@modelcontextprotocol/client";
+import { Client, SUPPORTED_PROTOCOL_VERSIONS } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { runBridge } from "../src/bridge/bridge.ts";
+import { LEGACY_VERSIONS } from "../src/bridge/offline.ts";
+import { TOOLS } from "../src/bridge/tools.ts";
 import { createTempFolder, startTestServer } from "./helpers/test-server.ts";
 
 const MAIN = resolve("src/bridge/main.ts");
 const LIST_TOOLS = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+const USE_TOOL = {
+  jsonrpc: "2.0",
+  id: 1,
+  method: "tools/call",
+  params: { name: "current_state", arguments: {} },
+};
 const FAKE_TOKEN = "x".repeat(43);
+const CLOSED = "Tamarindo is closed. Open it and try again.";
+const LIST_CHANGED = { jsonrpc: "2.0", method: "notifications/tools/list_changed" };
+const MONDAY = { weekday: 1, startTime: "07:30", endTime: "17:00" };
+
+/** What the AI reads when a tool cannot be used. */
+const readFailure = (answer: any): string => {
+  expect(answer.result.isError).toBe(true);
+  return answer.result.content[0].text;
+};
+const initialize = (protocolVersion: string) => ({
+  jsonrpc: "2.0",
+  id: 1,
+  method: "initialize",
+  params: { protocolVersion, capabilities: {}, clientInfo: { name: "test", version: "1" } },
+});
 
 const urlOf = (port: number) => `http://127.0.0.1:${port}/mcp`;
 const tokenFileOf = (dataDir: string) =>
@@ -93,39 +116,139 @@ describe.each(["modern", "legacy"] as const)("with the %s protocol", (era) => {
   });
 });
 
-it("gives a clear error while Tamarindo is closed, and works when it opens", async () => {
-  const first = await startTestServer();
-  const { port, dataDir } = first;
-  const bridge = startBridge(urlOf(port), tokenFileOf(dataDir));
-  expect((await bridge.send(LIST_TOOLS)).result.tools).toHaveLength(6);
+describe("while Tamarindo is closed", () => {
+  it("connects with the official client, explains it, and works when it opens", async () => {
+    const first = await startTestServer();
+    const { port, dataDir } = first;
+    await first.close();
+    const listChanged = vi.fn();
+    const client = new Client(
+      { name: "tamarindo-tests", version: "1.0.0" },
+      { versionNegotiation: { mode: "auto" } },
+    );
+    client.setNotificationHandler("notifications/tools/list_changed", () => listChanged());
+    onTestFinished(() => client.close());
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [MAIN, urlOf(port), tokenFileOf(dataDir)],
+      }),
+    );
+    expect((await client.listTools()).tools).toHaveLength(7);
+    const use = () => client.callTool({ name: "current_state", arguments: {} });
+    expect(await use()).toMatchObject({ isError: true, content: [{ text: CLOSED }] });
+    expect(listChanged).not.toHaveBeenCalled();
 
-  await first.close();
-  for (const id of [2, "three"]) {
-    expect(await bridge.send({ ...LIST_TOOLS, id })).toEqual({
-      jsonrpc: "2.0",
-      id,
-      error: { code: -32000, message: "Tamarindo is closed. Open it and try again." },
+    await startTestServer({ port, dataDir });
+    expect((await use()).isError).toBeFalsy();
+    await vi.waitFor(() => expect(listChanged).toHaveBeenCalledTimes(1));
+    expect((await client.listTools()).tools).toHaveLength(6);
+  });
+
+  it("says it with each tool, and works again in the same process", async () => {
+    const first = await startTestServer();
+    const { port, dataDir } = first;
+    const bridge = startBridge(urlOf(port), tokenFileOf(dataDir));
+    expect((await bridge.send(LIST_TOOLS)).result.tools).toHaveLength(6);
+
+    await first.close();
+    for (const id of [2, "three"]) {
+      const answer = await bridge.send({ ...USE_TOOL, id });
+      expect(answer.id).toBe(id);
+      expect(readFailure(answer)).toBe(CLOSED);
+    }
+    expect(await bridge.send({ jsonrpc: "2.0", id: 4, method: "ping" })).toMatchObject({
+      result: {},
     });
-  }
+    expect(await bridge.send({ jsonrpc: "2.0", id: 5, method: "prompts/list" })).toMatchObject({
+      error: { message: CLOSED },
+    });
 
-  await startTestServer({ port, dataDir });
-  expect((await bridge.send({ ...LIST_TOOLS, id: 4 })).result.tools).toHaveLength(6);
+    await startTestServer({ port, dataDir });
+    expect((await bridge.send({ ...USE_TOOL, id: 6 })).result.isError).toBeFalsy();
+  });
+
+  it("only says that the list changed to an AI that got the fixed one", async () => {
+    const first = await startTestServer();
+    const { port, dataDir } = first;
+    const bridge = startBridge(urlOf(port), tokenFileOf(dataDir));
+    // This connection was accepted by the server, which said that the list does not change.
+    await bridge.send(initialize("2025-06-18"));
+    await first.close();
+    await bridge.send(LIST_TOOLS);
+    const second = await startTestServer({ port, dataDir });
+    await bridge.send(USE_TOOL);
+    await second.close();
+    expect(bridge.written).not.toContainEqual(LIST_CHANGED);
+
+    // And this one by the bridge.
+    await bridge.send(initialize("2025-06-18"));
+    await bridge.send(LIST_TOOLS);
+    await startTestServer({ port, dataDir });
+    await bridge.send(USE_TOOL);
+    await bridge.send(USE_TOOL);
+    expect(bridge.written.filter(({ method }) => method === LIST_CHANGED.method)).toHaveLength(1);
+  });
+
+  it("has the same tools as the server", async () => {
+    const server = await startTestServer();
+    await server.send("POST", "/settings/workday/enable", { body: { schedule: [MONDAY] } });
+    const bridge = startBridge(urlOf(server.port), tokenFileOf(server.dataDir));
+    // If this fails, copy the list of the server to src/bridge/tools.ts.
+    expect(TOOLS).toEqual((await bridge.send(LIST_TOOLS)).result.tools);
+  });
+
+  it("accepts the same versions as the server, with the same words", async () => {
+    expect(LEGACY_VERSIONS).toEqual(SUPPORTED_PROTOCOL_VERSIONS);
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const server = await startTestServer({ timeZone });
+    const versions = [...LEGACY_VERSIONS, "1999-01-01"];
+    const bridge = startBridge(urlOf(server.port), tokenFileOf(server.dataDir));
+    const ask = async () => {
+      const answers = [];
+      for (const version of versions) answers.push((await bridge.send(initialize(version))).result);
+      return answers;
+    };
+    const open = await ask();
+    await server.close();
+    const capabilities = { tools: { listChanged: true } };
+    expect(await ask()).toEqual(open.map((result) => ({ ...result, capabilities })));
+  });
+
+  it("keeps a connection of the newer protocol that was already open", async () => {
+    const server = await startTestServer();
+    const client = new Client(
+      { name: "tamarindo-tests", version: "1.0.0" },
+      { versionNegotiation: { mode: { pin: "2026-07-28" } } },
+    );
+    onTestFinished(() => client.close());
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [MAIN, urlOf(server.port), tokenFileOf(server.dataDir)],
+      }),
+    );
+    await server.close();
+    expect((await client.listTools()).tools).toHaveLength(7);
+    const answer = await client.callTool({ name: "current_state", arguments: {} });
+    expect(answer).toMatchObject({ isError: true, content: [{ text: CLOSED }] });
+  });
 });
 
 it("explains a wrong token without showing it", async () => {
   const server = await startTestServer();
   const bridge = startBridge(urlOf(server.port), createTokenFile());
-  const { id, error } = await bridge.send(LIST_TOOLS);
-  expect(id).toBe(1);
-  expect(error.message).toContain("did not accept the token");
-  expect(JSON.stringify(error)).not.toContain(FAKE_TOKEN);
+  await bridge.send(initialize("2025-06-18"));
+  expect((await bridge.send(LIST_TOOLS)).result.tools).toHaveLength(7);
+  expect(readFailure(await bridge.send(USE_TOOL))).toContain("did not accept the token");
+  expect(JSON.stringify(bridge.written)).not.toContain(FAKE_TOKEN);
 });
 
 it("stops working after a change of token", async () => {
   const server = await startTestServer();
   const bridge = startBridge(urlOf(server.port), tokenFileOf(server.dataDir));
   await server.send("POST", "/mcp-access/change-token");
-  expect((await bridge.send(LIST_TOOLS)).error.message).toContain("did not accept the token");
+  expect(readFailure(await bridge.send(USE_TOOL))).toContain("did not accept the token");
 });
 
 it("never sends a file that is not a token", async () => {
@@ -136,16 +259,16 @@ it("never sends a file that is not a token", async () => {
   });
   const tokenFile = createTokenFile("something private\nin two lines");
   const bridge = startBridge(url, tokenFile);
-  expect((await bridge.send(LIST_TOOLS)).error.message).toContain("did not accept the token");
+  expect(readFailure(await bridge.send(USE_TOOL))).toContain("did not accept the token");
   rmSync(tokenFile);
-  expect((await bridge.send(LIST_TOOLS)).error.message).toContain("did not accept the token");
+  expect(readFailure(await bridge.send(USE_TOOL))).toContain("did not accept the token");
   expect(requests).toBe(0);
 });
 
 it("does not wait forever for an answer", async () => {
   const url = await startFakeServer(() => {});
   const bridge = startBridge(url, createTokenFile(), 50);
-  expect((await bridge.send(LIST_TOOLS)).error.message).toContain("did not answer");
+  expect(readFailure(await bridge.send(USE_TOOL))).toContain("did not answer");
 });
 
 it("answers when Tamarindo closes in the middle of an answer", async () => {
@@ -154,7 +277,7 @@ it("answers when Tamarindo closes in the middle of an answer", async () => {
     res.write('data: {"jsonrpc":', () => res.destroy());
   });
   const bridge = startBridge(url, createTokenFile());
-  expect((await bridge.send(LIST_TOOLS)).error.message).toContain("did not answer");
+  expect(readFailure(await bridge.send(USE_TOOL))).toContain("did not answer");
 });
 
 it("passes each message of a stream, even in pieces", async () => {
