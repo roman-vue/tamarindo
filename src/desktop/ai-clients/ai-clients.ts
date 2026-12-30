@@ -134,8 +134,10 @@ export function createAiClients(options: AiClientsOptions) {
       return found.connection === "working" ? "connected" : "failed";
     }
     if (id === "codex") {
-      // It has no command to try a connection, but it says if there is none.
-      return (await findConnection(id, program)).connection === "none" ? "missing" : "unchecked";
+      // It has no command to try a connection, but it shows its settings.
+      const found = await findConnection(id, program);
+      if (found.connection === "none") return "missing";
+      return found.connection === "other" ? "failed" : "unchecked";
     }
     const list = async () => readOpenCodeList(await run(program, ["mcp", "list"]), name);
     const first = await list();
@@ -162,6 +164,7 @@ export function createAiClients(options: AiClientsOptions) {
     /** What would change. It changes nothing. */
     async plan({ client, action }: Pick<AiPlan, "client" | "action">): Promise<AiPlan> {
       pending = null;
+      const planId = ++lastPlan;
       const target = await connection();
       const available = commandsFor(client, target);
       const program = find(client);
@@ -174,7 +177,7 @@ export function createAiClients(options: AiClientsOptions) {
       const { add, remove } = available;
       const commands = action === "disconnect" ? [remove] : exists ? [remove, add] : [add];
       const plan: AiPlan = {
-        id: ++lastPlan,
+        id: planId,
         client,
         clientName: PROGRAMS[client].name,
         action,
@@ -186,7 +189,8 @@ export function createAiClients(options: AiClientsOptions) {
         ),
         tokenFile: target.tokenFile,
       };
-      pending = { plan, settings: found.settings, add, remove };
+      // A slow program must not replace a newer question.
+      if (planId === lastPlan) pending = { plan, settings: found.settings, add, remove };
       return plan;
     },
 

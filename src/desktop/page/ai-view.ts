@@ -74,7 +74,7 @@ export function createAiView(options: AiViewOptions) {
   for (const button of [elements.testSteps, elements.testAgain]) {
     button.addEventListener("click", () => void (current && test(current)));
   }
-  elements.seeList.addEventListener("click", leaveResult);
+  elements.seeList.addEventListener("click", () => finish());
   elements.done.addEventListener("click", leave);
   changeToken.addEventListener("click", () => {
     origin = changeToken;
@@ -82,7 +82,7 @@ export function createAiView(options: AiViewOptions) {
     ask({ title: texts.aiChangeTitle, text: texts.aiChangeText, accept: texts.aiChangeToken });
     onAccept = async () => {
       if (!(await run(accept, panel.changeAiToken()))) return;
-      await finish(texts.aiTokenChanged);
+      finish(texts.aiTokenChanged);
     };
   });
 
@@ -97,16 +97,11 @@ export function createAiView(options: AiViewOptions) {
     (origin?.isConnected ? origin : changeToken).focus();
   }
 
-  /** What the list said may have changed with the new connection. */
-  function leaveResult(): void {
+  /** Back to the list after a change, so it asks the programs again. */
+  function finish(message = ""): void {
     goHome();
     void look();
     changeToken.focus();
-  }
-
-  async function finish(message: string): Promise<void> {
-    await refresh();
-    goHome();
     showMessage(message);
   }
 
@@ -148,7 +143,7 @@ export function createAiView(options: AiViewOptions) {
       }
       if (done) {
         if (action === "connect") await test(client);
-        else await finish(texts.aiDisconnected.replace("{client}", () => client.name));
+        else finish(texts.aiDisconnected.replace("{client}", () => client.name));
         return;
       }
       // What was on the screen may not be true any more. The error stays visible.
@@ -316,7 +311,7 @@ export function createAiView(options: AiViewOptions) {
     cancelEditing(): boolean {
       if (home.hidden === false) return false;
       if (result.hidden) goHome();
-      else leaveResult();
+      else finish();
       return true;
     },
   };
