@@ -271,6 +271,15 @@ it("does not wait forever for an answer", async () => {
   expect(readFailure(await bridge.send(USE_TOOL))).toContain("did not answer");
 });
 
+it("connects soon even if Tamarindo is frozen", async () => {
+  const bridge = startBridge(await startFakeServer(() => {}), createTokenFile());
+  const start = performance.now();
+  const answer = await bridge.send(initialize("2025-06-18"));
+  expect(answer.result.serverInfo.name).toBe("tamarindo");
+  // The AI programs give up after about 10 s, and this is only the first message.
+  expect(performance.now() - start).toBeLessThan(4_500);
+});
+
 it("answers when Tamarindo closes in the middle of an answer", async () => {
   const url = await startFakeServer((_req, res) => {
     res.writeHead(200, { "content-type": "text/event-stream" });
