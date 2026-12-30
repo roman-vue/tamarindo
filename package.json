@@ -23,7 +23,6 @@
     "desktop": "npm run build && electron .",
     "package:linux": "npm run build && electron-builder --linux --publish never",
     "package:win": "npm run build && electron-builder --win --publish never -c.electronFuses.runAsNode=true",
-    "package:mac": "npm run build && electron-builder --mac --publish never",
     "measure": "node scripts/measure.ts"
   },
   "devDependencies": {

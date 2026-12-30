@@ -34,15 +34,11 @@ Descarga el archivo para tu sistema desde [Releases](https://github.com/roman-vu
 | --- | --- | --- |
 | Linux (x64) | `.AppImage` | Probado en Manjaro con X11 |
 | Windows (x64) | `.exe` | Probado en Windows 10 durante un día de trabajo |
-| macOS (Apple Silicon) | `.dmg` | **Beta:** busco quien la pruebe |
 
-En macOS los tests automáticos pasan, pero nadie ha usado la app ahí todavía. Si la pruebas, [cuéntame cómo te fue](https://github.com/roman-vue/tamarindo/issues).
-
-**Los paquetes no están firmados**, así que Windows y macOS te van a mostrar una advertencia o a bloquear la app. Primero verifica el archivo. Descarga `SHA256SUMS` en la misma carpeta:
+**Los paquetes no están firmados**, así que Windows te va a mostrar una advertencia o a bloquear la app. Primero verifica el archivo. Descarga `SHA256SUMS` en la misma carpeta:
 
 ```bash
-sha256sum --check --ignore-missing SHA256SUMS       # Linux
-shasum -a 256 --check --ignore-missing SHA256SUMS   # macOS
+sha256sum --check --ignore-missing SHA256SUMS   # Linux
 ```
 
 En Windows, compara el resultado de `Get-FileHash <archivo>` en PowerShell con la línea de `SHA256SUMS`.
@@ -51,7 +47,6 @@ Después:
 
 - **Linux:** clic derecho en el archivo, abre *Propiedades > Permisos* y permite que se ejecute como un programa. Luego, doble clic. En la terminal: `chmod +x tamarindo-*.AppImage`.
 - **Windows:** en la advertencia de SmartScreen, elige *Más información* y *Ejecutar de todas formas*.
-- **macOS:** intenta abrirla una vez. Luego ve a *Configuración del Sistema > Privacidad y seguridad* y elige *Abrir de todos modos*.
 
 ## Conectar una IA
 
@@ -60,7 +55,7 @@ Abre el panel y ve a *Ajustes > Conectar IA*. Tamarindo tiene que estar abierto 
 - **Claude Code:** un clic. Tamarindo te muestra los comandos exactos y espera tu sí.
 - **OpenCode y Codex:** pasos para copiar.
 
-> Conectar una IA **todavía no funciona en Windows**: los comandos y los pasos son para Linux y macOS.
+> Conectar una IA **todavía no funciona en Windows**: los comandos y los pasos son para Linux.
 
 | Herramienta | Qué hace |
 | --- | --- |
@@ -109,7 +104,7 @@ Los detalles están en [docs/design.md](docs/design.md) (en inglés).
 - No registra lo que tecleas ni toma capturas de pantalla. En los logs nunca quedan el texto de tus notas ni el token.
 - **Una IA en la nube recibe lo que lee.** Si conectas una, las notas y tareas que pida salen de tu computador. No guardes ahí contraseñas ni datos confidenciales.
 - Una IA con acceso a tu terminal corre con tu usuario y podría leer tus archivos. Tamarindo solo controla lo que pasa por MCP.
-- Los datos no están cifrados. En Linux y macOS, solo tu usuario puede leer los archivos.
+- Los datos no están cifrados. En Linux, solo tu usuario puede leer los archivos.
 
 ## Rendimiento
 
@@ -126,9 +121,10 @@ Todos los números, los peores casos y cómo repetir las mediciones están en [d
 
 ## Límites conocidos
 
-- La versión de macOS es una beta. En Windows se usaron el pomodoro, las tareas y las notas un día completo, pero no la jornada. Los paquetes no están firmados.
+- En Windows se usaron el pomodoro, las tareas y las notas un día completo, pero no la jornada. Los paquetes no están firmados.
 - Conectar una IA todavía no funciona en Windows.
-- No hay paquete para Macs con Intel ni actualizaciones automáticas.
+- macOS no tiene soporte: el `.dmg` de la versión 1.0.0 no recibirá actualizaciones.
+- No hay actualizaciones automáticas.
 - Con miles de notas, una búsqueda que coincide con casi todas puede tardar un poco más de 100 ms.
 - Los campos de fecha y el diálogo para elegir carpeta usan el idioma del sistema, no el de Ajustes.
 - Solo se guarda el horario actual: si lo cambias, las horas extra de los días pasados se vuelven a calcular.
