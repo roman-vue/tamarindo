@@ -75,7 +75,6 @@ jobs:
           "Not tested" means that the automated tests pass there, but nobody has used the app on that system yet.
 
           - **The packages are not signed.** Windows will warn you or block the app. Compare your file with `SHA256SUMS` first.
-          - **Connecting an AI does not work on Windows yet.**
 
           How to install it: https://github.com/roman-vue/tamarindo#install
           EOF

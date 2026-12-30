@@ -52,3 +52,12 @@ jobs:
         shell: bash
         run: npm run package:win -- --dir
       - run: node scripts/check-bridge.ts dist/package/win-unpacked/Tamarindo.exe
+      # The real programs, with temporary settings and no accounts.
+      - name: Install the AI programs
+        shell: bash
+        run: >
+          npm install --global --prefix "$RUNNER_TEMP/ai"
+          @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0 @opencode/cli@2.7.0
+      - name: Connect the AI programs
+        shell: bash
+        run: node scripts/check-ai-clients.ts dist/package/win-unpacked/Tamarindo.exe "$RUNNER_TEMP/ai"

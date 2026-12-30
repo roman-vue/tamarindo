@@ -318,25 +318,36 @@ The AI cannot edit, mark as done, archive or restore notes, or change the workda
 - If you turn the workday on with an AI connected, `overtime_report` appears when it connects again.
 
 ### Connecting an AI
+On Linux:
+
 | Program | How it connects | How it reads the token |
 | --- | --- | --- |
 | Claude Code | The app uses `claude mcp add-json` and `claude mcp remove` | `headersHelper` reads the file for each connection |
 | OpenCode | Steps to copy, depending on what its version accepts | `{file:…}` in its settings |
 | Codex | Steps to copy: its command only accepts the token in an environment variable | `http_headers_helper` reads the file |
 
-- The app never writes the settings of those programs. It only runs the official command of Claude Code, without a shell.
+On Windows, the three start the stdio bridge, which reads the token:
+
+| Program | How it connects |
+| --- | --- |
+| Claude Code | The app uses `claude mcp add` and `claude mcp remove` |
+| Codex | The app uses `codex mcp add` and `codex mcp remove` |
+| OpenCode | Steps to copy: it has no command to remove a connection |
+
+- The app never writes the settings of those programs. It only runs their official commands, without a shell.
+- npm installs a `.cmd` on Windows, which only runs with a shell. The app looks for the real `.exe` next to it. If there is none, it shows the steps, written for PowerShell.
 - First it shows the exact commands and waits for a "yes", which is only for what was shown. If something changed meanwhile, it runs nothing.
 - If there is already a connection with that name, it says so and asks. Replacing is removing and creating again: if the second step fails, it says that the old one is gone.
 - The connection is called `tamarindo`; in development, `tamarindo-dev`, so it does not replace the real one.
 - The commands and the steps have the path of the token file, never the token. The page does not receive it either, and the output of the programs does not go to the logs.
-- "Test connection" makes a real MCP request and then asks the program. Codex has no way to check it, and the app says so.
+- "Test connection" makes a real MCP request and then asks the program. Codex has no way to check it, and the app says so. Claude Code does not start the bridge from a folder that you never trusted there, and then the test says that it could not be checked.
+- On Windows, "connected" in the list means that the settings of the program are the ones of this Tamarindo. Codex, and Claude Code from a folder without trust, did not try them.
 - "Change token" cuts off every AI. The new file has another name: with the same one, Claude Code would read it again and connect by itself.
 - "Last used by an AI" only stores the time of the last tool used, at most once a minute. Testing the connection does not count.
 - **Limit:** an AI with access to the terminal runs as your user and could read your files. Tamarindo only controls what it does through MCP.
-- The commands and the steps are for Linux. Windows needs another way to read the file: the bridge, which the app does not offer yet.
 
 ### The stdio bridge
-A trial for version 1.1. The AI program starts `Tamarindo.exe` with `ELECTRON_RUN_AS_NODE=1`, and it runs `src/bridge` as Node, so the user does not need to install Node. The arguments are the address of `/mcp` and the exact path of the token file.
+Only for Windows. The AI program starts `Tamarindo.exe` with `ELECTRON_RUN_AS_NODE=1`, and it runs `src/bridge` as Node, so the user does not need to install Node. The arguments are the address of `/mcp` and the exact path of the token file.
 
 - While Tamarindo is open it only passes messages: each line of stdin is a request to `/mcp`, and only MCP messages go to stdout. It has no rules and does not use the MCP SDK, so it stays light.
 - It only accepts an address like `http://127.0.0.1:4780/mcp`, so the token never leaves the computer.

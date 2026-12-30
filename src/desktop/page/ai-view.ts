@@ -90,9 +90,13 @@ export function createAiView(options: AiViewOptions) {
     elements.cancel.focus();
   }
 
-  async function change(button: HTMLButtonElement, action: AiPlan["action"]): Promise<void> {
+  async function change(
+    button: HTMLButtonElement,
+    client: AiClient,
+    action: AiPlan["action"],
+  ): Promise<void> {
     origin = button;
-    const planned = await run(button, panel.planAi(action));
+    const planned = await run(button, panel.planAi({ client: client.id, action }));
     if (!planned) return;
     const plan = planned.data;
     ask({ ...describePlan(plan), plan });
@@ -100,7 +104,8 @@ export function createAiView(options: AiViewOptions) {
       onAccept = null;
       const done = await run(accept, panel.confirmAi(plan.id));
       if (done) {
-        await finish(action === "connect" ? texts.aiConnected : texts.aiDisconnected);
+        const text = action === "connect" ? texts.aiConnected : texts.aiDisconnected;
+        await finish(text.replace("{client}", () => client.name));
         return;
       }
       // What was on the screen may not be true any more. The error stays visible.
@@ -109,16 +114,17 @@ export function createAiView(options: AiViewOptions) {
     };
   }
 
-  function describePlan({ action, replaces, connectionName, currentUrl }: AiPlan) {
+  function describePlan({ clientName, action, replaces, connectionName, current }: AiPlan) {
+    const write = (text: string) => text.replace("{client}", () => clientName);
     const existing = replaces
-      ? `${texts.aiAlreadyThere.replace("{name}", () => connectionName)} ${currentUrl ?? ""}`.trim()
+      ? `${write(texts.aiAlreadyThere).replace("{name}", () => connectionName)} ${current ?? ""}`.trim()
       : "";
     if (action === "disconnect") {
-      return { title: texts.aiDisconnectTitle, text: existing, accept: texts.aiDisconnect };
+      return { title: write(texts.aiDisconnectTitle), text: existing, accept: texts.aiDisconnect };
     }
     return replaces
       ? { title: texts.aiReplaceTitle, text: existing, accept: texts.aiReplace }
-      : { title: texts.aiConnectTitle, text: "", accept: texts.aiConnect };
+      : { title: write(texts.aiConnectTitle), text: "", accept: texts.aiConnect };
   }
 
   async function test(button: HTMLButtonElement, client: AiClient): Promise<void> {
@@ -172,12 +178,12 @@ export function createAiView(options: AiViewOptions) {
     const connects = canConnect && connection !== "unknown";
     if (connects && connection !== "working") {
       const text = connection === "none" ? texts.aiConnect : texts.aiReplace;
-      add(text, (button) => change(button, "connect"));
+      add(text, (button) => change(button, client, "connect"));
     }
     if (!connects) add(texts.aiSteps, (button) => openSteps(button, client));
     if (installed && connection !== "none") add(texts.aiTest, (button) => test(button, client));
     if (connects && connection !== "none") {
-      add(texts.aiDisconnect, (button) => change(button, "disconnect"));
+      add(texts.aiDisconnect, (button) => change(button, client, "disconnect"));
     }
     item.append(title, actions);
     return item;
