@@ -702,7 +702,7 @@ describe("AI connections", () => {
 
   it("explains why it cannot connect", async () => {
     const { call } = await setup();
-    expect(await call("plan-ai", "connect")).toEqual(failed("aiNotReady"));
+    expect(await call("plan-ai", { client: "claude-code", action: "connect" })).toEqual(failed("aiNotReady"));
     expect(await call("confirm-ai", 1)).toEqual(failed("aiChanged"));
   });
 

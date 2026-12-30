@@ -287,7 +287,10 @@ export function createPanelActions(options: PanelActionsOptions): Record<string,
     }),
 
     "panel:load-ai": action(nothing, () => ai.list()),
-    "panel:plan-ai": action(z.enum(["connect", "disconnect"]), (change) => ai.plan(change)),
+    "panel:plan-ai": action(
+      z.strictObject({ client: aiClient, action: z.enum(["connect", "disconnect"]) }),
+      (change) => ai.plan(change),
+    ),
     "panel:confirm-ai": action(z.int().positive(), (planId) => ai.confirm(planId)),
     "panel:test-ai": action(aiClient, (client) => ai.test(client)),
     "panel:ai-steps": action(aiClient, (client) => ai.steps(client)),

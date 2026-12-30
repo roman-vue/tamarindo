@@ -315,6 +315,11 @@ async function start(config: Config): Promise<void> {
     const ai = createAiClients({
       name: dev ? "tamarindo-dev" : "tamarindo",
       url: `http://127.0.0.1:${server!.port}/mcp`,
+      // The AI programs of Windows start Tamarindo itself, as Node.
+      bridge:
+        process.platform === "win32"
+          ? { program: process.execPath, script: join(appRoot, "dist", "build", "bridge", "main.js") }
+          : null,
       tokenFile: async () => (await api.mcpAccess()).tokenFile,
       env: process.env,
       home: homedir(),

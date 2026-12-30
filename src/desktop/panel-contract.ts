@@ -42,11 +42,14 @@ export interface AiClient {
 /** What will run if the user says yes. */
 export interface AiPlan {
   id: number;
+  client: AiClientId;
+  clientName: string;
   action: "connect" | "disconnect";
   connectionName: string;
   /** There is already one with that name. */
   replaces: boolean;
-  currentUrl: string | null;
+  /** The address or the program that it uses now. */
+  current: string | null;
   commands: string[];
   /** Only where the token is, never the token. */
   tokenFile: string;
@@ -189,7 +192,7 @@ export interface PanelBridge {
   postponeRetention(): Promise<Result>;
   loadAi(): Promise<Result<AiClient[]>>;
   /** Changes nothing. */
-  planAi(action: AiPlan["action"]): Promise<Result<AiPlan>>;
+  planAi(change: Pick<AiPlan, "client" | "action">): Promise<Result<AiPlan>>;
   /** Runs the plan that the user saw. */
   confirmAi(planId: number): Promise<Result>;
   testAi(client: AiClientId): Promise<Result<AiTest>>;
@@ -388,6 +391,8 @@ export interface PanelTexts {
   aiTestNoAnswer: string;
   aiStepsTitle: string;
   aiStepsExisting: string;
+  aiStepRemoveOldWindows: string;
+  aiStepAddWindows: string;
   aiStepRemoveOld: string;
   aiStepAdd: string;
   aiStepAddFromHome: string;

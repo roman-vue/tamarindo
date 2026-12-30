@@ -54,8 +54,19 @@ export function createRunner(options: {
  * The AppImage adds its own folders for its libraries. With them, another
  * program could load the wrong ones.
  */
-export function cleanEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+export function cleanEnvironment(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform,
+): NodeJS.ProcessEnv {
   const { APPDIR: appDir, APPIMAGE: _image, ARGV0: _name, OWD: _folder, ...rest } = env;
+  if (platform === "win32") {
+    // Windows writes it "Path". A copy of the environment tells them apart.
+    const key = Object.keys(rest).find((name) => name.toUpperCase() === "PATH");
+    if (key !== undefined && key !== "PATH") {
+      rest["PATH"] = rest[key];
+      delete rest[key];
+    }
+  }
   if (!appDir) return rest;
   const isOwn = (path: string) => path === appDir || path.startsWith(`${appDir}/`);
   const clean: NodeJS.ProcessEnv = {};
@@ -70,10 +81,27 @@ export function cleanEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return clean;
 }
 
+/**
+ * npm adds a .cmd, which only runs with a shell. These are the real programs, from
+ * the folder of that .cmd.
+ */
+const NPM_PROGRAMS: Record<string, string[]> = {
+  claude: ["@anthropic-ai/claude-code/bin/claude.exe"],
+  codex: ["@openai/codex/node_modules/", ""].map(
+    (parent) =>
+      `${parent}@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe`,
+  ),
+  opencode: ["opencode-ai/bin/opencode.exe", "@opencode/cli/bin/opencode.exe"],
+};
+
 /** Null if it is not there. An app opened from the menu may not have the folders of the user. */
 export function findProgram(
   name: string,
-  { env, home }: { env: NodeJS.ProcessEnv; home: string },
+  {
+    env,
+    home,
+    platform = process.platform,
+  }: { env: NodeJS.ProcessEnv; home: string; platform?: NodeJS.Platform | undefined },
 ): string | null {
   const folders = [
     // A relative folder would depend on where the app was opened.
@@ -83,10 +111,20 @@ export function findProgram(
     join(home, ".npm-global/bin"),
     join(home, ".volta/bin"),
     join(home, ".bun/bin"),
-    "/usr/local/bin",
-    "/opt/homebrew/bin",
   ];
-  return folders.map((folder) => join(folder, name)).find(isProgram) ?? null;
+  if (platform !== "win32") {
+    folders.push("/usr/local/bin", "/opt/homebrew/bin");
+    return folders.map((folder) => join(folder, name)).find(isProgram) ?? null;
+  }
+  const { APPDATA: roaming, LOCALAPPDATA: local } = env;
+  if (roaming) folders.push(join(roaming, "npm"));
+  if (local) folders.push(join(local, "Programs/OpenAI/Codex/bin"));
+  const fromNpm = (NPM_PROGRAMS[name] ?? []).map((path) => join("node_modules", path));
+  return (
+    folders
+      .flatMap((folder) => [`${name}.exe`, ...fromNpm].map((path) => join(folder, path)))
+      .find(isProgram) ?? null
+  );
 }
 
 function isProgram(path: string): boolean {

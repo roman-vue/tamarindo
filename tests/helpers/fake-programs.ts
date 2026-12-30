@@ -58,3 +58,36 @@ case "$2" in
     echo "✔ Connected" > "$STATE/status" ;;
   remove) rm "$STATE/url" ;;
 esac`;
+
+/**
+ * Claude Code and Codex with a connection that starts a program. $STATE/program and
+ * $STATE/args are the connection, one argument in each line.
+ */
+export const FAKE_STDIO = `
+case "$2" in
+  get)
+    [ -f "$STATE/program" ] || { echo "No MCP server named 'tamarindo' found." >&2; exit 1; }
+    if [ "$4" = "--json" ]; then
+      echo '{'
+      echo '  "enabled": true,'
+      echo '  "transport": {'
+      printf '    "type": "stdio", "command": "%s", "args": [' "$(sed 's/\\\\/\\\\\\\\/g' "$STATE/program")"
+      sed 's/\\\\/\\\\\\\\/g; s/.*/"&"/' "$STATE/args" | paste -sd, -
+      echo '  ] }'
+      echo '}'
+      echo "WARNING: something" >&2
+    else
+      echo "tamarindo:"
+      echo "  Scope: User config (available in all your projects)"
+      echo "  Status: $(cat "$STATE/status" 2>/dev/null || echo "✔ Connected")"
+      echo "  Type: stdio"
+      echo "  Command: $(cat "$STATE/program")"
+      echo "  Args: $(paste -sd' ' "$STATE/args")"
+    fi ;;
+  add)
+    while [ "$1" != "--" ]; do shift; done
+    printf '%s' "$2" > "$STATE/program"
+    shift 2
+    printf '%s\\n' "$@" > "$STATE/args" ;;
+  remove) rm "$STATE/program" ;;
+esac`;
