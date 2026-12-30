@@ -53,9 +53,10 @@ Then:
 Open the panel, then *Settings > Connect an AI*. Tamarindo must be open while the AI uses it.
 
 - **Claude Code:** one click. Tamarindo shows the exact commands and waits for your yes.
-- **OpenCode and Codex:** steps to copy.
+- **Codex:** the same on Windows; steps to copy on Linux.
+- **OpenCode:** steps to copy.
 
-> Connecting an AI **does not work on Windows yet**: the commands and the steps are for Linux.
+> On Windows, connecting an AI needs version 1.1, which is not published yet.
 
 | Tool | What it does |
 | --- | --- |
@@ -122,7 +123,7 @@ All the numbers, the worst cases and how to repeat them are in [docs/performance
 ## Known limits
 
 - On Windows, the pomodoro, the tasks and the notes were used for a full day, but the workday was not. The packages are not signed.
-- Connecting an AI does not work on Windows yet.
+- Connecting an AI on Windows does not work in version 1.0.0.
 - macOS is not supported: the `.dmg` of version 1.0.0 will not get updates.
 - There are no automatic updates.
 - With thousands of notes, a search that matches almost all of them can take a little more than 100 ms.

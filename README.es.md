@@ -53,9 +53,10 @@ Después:
 Abre el panel y ve a *Ajustes > Conectar IA*. Tamarindo tiene que estar abierto mientras la IA lo usa.
 
 - **Claude Code:** un clic. Tamarindo te muestra los comandos exactos y espera tu sí.
-- **OpenCode y Codex:** pasos para copiar.
+- **Codex:** igual en Windows; pasos para copiar en Linux.
+- **OpenCode:** pasos para copiar.
 
-> Conectar una IA **todavía no funciona en Windows**: los comandos y los pasos son para Linux.
+> En Windows, conectar una IA necesita la versión 1.1, que todavía no está publicada.
 
 | Herramienta | Qué hace |
 | --- | --- |
@@ -122,7 +123,7 @@ Todos los números, los peores casos y cómo repetir las mediciones están en [d
 ## Límites conocidos
 
 - En Windows se usaron el pomodoro, las tareas y las notas un día completo, pero no la jornada. Los paquetes no están firmados.
-- Conectar una IA todavía no funciona en Windows.
+- Conectar una IA en Windows no funciona en la versión 1.0.0.
 - macOS no tiene soporte: el `.dmg` de la versión 1.0.0 no recibirá actualizaciones.
 - No hay actualizaciones automáticas.
 - Con miles de notas, una búsqueda que coincide con casi todas puede tardar un poco más de 100 ms.
