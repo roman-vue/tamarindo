@@ -107,6 +107,11 @@ Var pid
   StrCpy $isForceCurrentInstall "1"
 !macroend
 
+# One line for each check. MARK is a symbol, so it does not depend on a color.
+!macro addCheck MARK TEXT
+  StrCpy $checkRows "$checkRows${MARK}  ${TEXT}$\r$\n$\r$\n"
+!macroend
+
 !macro customWelcomePage
   !include "WinVer.nsh"
   !include "FileFunc.nsh"
@@ -115,11 +120,6 @@ Var pid
   !define MUI_WELCOMEPAGE_TEXT "$(welcomeText)"
   !insertmacro MUI_PAGE_WELCOME
   Page custom showChecks
-
-  # One line for each check. MARK is a symbol, so it does not depend on the color.
-  !macro addCheck MARK TEXT
-    StrCpy $checkRows "$checkRows${MARK}  ${TEXT}$\r$\n$\r$\n"
-  !macroend
 
   Function runChecks
     Pop $0
