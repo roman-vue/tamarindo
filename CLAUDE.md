@@ -20,7 +20,7 @@ A local desktop companion: notes, tasks, pomodoro and work hours. One local serv
 - Overtime and mood are calculated, not stored.
 - At most one active pomodoro and one active workday.
 - The server listens only on `127.0.0.1`, requires a token, and checks `Host` and `Origin`.
-- The AI cannot edit, mark as done, archive or restore notes, or change the workday. It cannot mark, edit or delete tasks. It cannot correct, delete or export the history, or change how long it is kept. It cannot connect or disconnect programs, or change the token or the language.
+- The AI cannot edit, mark as done, archive or restore notes, or change the workday. It cannot mark, edit or delete tasks. It cannot correct, delete or export the history, or change how long it is kept. It cannot connect or disconnect programs, or change the token, the language or the sound.
 - The settings of other AI programs are never edited by hand: only with their official command, without a shell and after a "yes". In the tests, always with temporary settings.
 - Old history is only deleted after a "yes" to what was shown. Never notes, pending tasks, routines or anything active.
 - A copy is saved before an existing database is upgraded. If the copy fails, there is no upgrade.

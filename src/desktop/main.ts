@@ -23,6 +23,7 @@ import { describeError } from "../server/errors.ts";
 import { createLogger } from "../server/logger.ts";
 import { startServer, type RunningServer } from "../server/server.ts";
 import { loadToken } from "../server/token.ts";
+import { createAlarmSound } from "./alarm-sound.ts";
 import { createAiClients } from "./ai-clients/ai-clients.ts";
 import { createApiClient } from "./api-client.ts";
 import { BUBBLE_PAGE, createBubbleWindow } from "./bubble-window.ts";
@@ -179,13 +180,12 @@ async function start(config: Config): Promise<void> {
   celebrate = () => playOnce("celebrate");
   // Also while it is hidden: its page is always there.
   const playSound = () => companion.webContents.send("sound");
-  const soundIfEnabled = async () => {
-    try {
-      if ((await api.sound()) && !quitting) playSound();
-    } catch (error) {
-      logger.error("sound_failed", describeError(error));
-    }
-  };
+  const soundAlarm = createAlarmSound({
+    isEnabled: api.sound,
+    isQuitting: () => quitting,
+    play: playSound,
+    onError: (error) => logger.error("sound_failed", describeError(error)),
+  });
   const statePoller = createStatePoller({
     readState: api.state,
     onState: (newState, change) => {
@@ -206,7 +206,7 @@ async function start(config: Config): Promise<void> {
   alarm = createPomodoroAlarm({
     refresh: () => void statePoller.refresh(),
     ring: (kind) => {
-      void soundIfEnabled();
+      void soundAlarm();
       notification = new Notification({
         // Without the task: the desktop may keep a history of notifications.
         ...messages.alarms[kind],
