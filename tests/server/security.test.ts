@@ -30,6 +30,8 @@ const PROTECTED_ROUTES = [
   ["GET", "/settings"],
   ["POST", "/settings/workday/enable"],
   ["POST", "/settings/workday/disable"],
+  ["GET", "/settings/sound"],
+  ["PUT", "/settings/sound"],
   ["GET", "/overtime"],
   ["GET", "/state"],
   ["GET", "/summary"],

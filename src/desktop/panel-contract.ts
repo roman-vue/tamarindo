@@ -107,6 +107,8 @@ export interface PanelData {
   /** What the user chose. The locale is what it means on this computer. */
   language: Language;
   locale: string;
+  /** If it makes a sound when the time ends. */
+  sound: boolean;
   texts: PanelTexts;
   view: PanelView;
   draft: string;
@@ -180,6 +182,7 @@ export interface PanelBridge {
   saveSchedule(schedule: ScheduleDay[]): Promise<Result>;
   disableWorkday(): Promise<Result>;
   chooseLanguage(language: Language): Promise<Result>;
+  chooseSound(enabled: boolean): Promise<Result>;
   /** Only this: the page cannot say which address. */
   openGitHub(): Promise<Result>;
   /** Null is the current week. */
@@ -335,6 +338,7 @@ export interface PanelTexts {
   nothingToExport: string;
   language: string;
   automatic: string;
+  sound: string;
   githubInvite: string;
   keepHistory: string;
   weeks: string;

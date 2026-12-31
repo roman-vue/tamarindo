@@ -1,5 +1,6 @@
 import type { Look, OneTime } from "../look.ts";
 import { CELEBRATION, createAnimator, GREETING } from "./animator.ts";
+import { playChime } from "./chime.ts";
 import { createPressTracker, type Grip } from "./drag.ts";
 import type { SpriteSheet } from "./sprite-player.ts";
 
@@ -8,6 +9,7 @@ declare global {
     tamarindo: {
       onLook(listener: (look: Look) => void): void;
       onOneTime(listener: (animation: OneTime) => void): void;
+      onSound(listener: () => void): void;
       onScale(listener: (scale: number) => void): void;
       click(): Promise<unknown>;
       openMenu(): Promise<unknown>;
@@ -35,6 +37,7 @@ const companion = loadSheet().then(createCompanion);
 window.tamarindo.onLook(async (look) => (await companion).setLook(LOOK_NAMES[look]));
 window.tamarindo.onOneTime(async (name) => (await companion).playOnce(ONE_TIME_NAMES[name]));
 window.tamarindo.onScale(async (scale) => (await companion).setScale(scale));
+window.tamarindo.onSound(() => playChime());
 
 listenToPointer();
 

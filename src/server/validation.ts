@@ -123,4 +123,6 @@ export const companionSizeBody = z.strictObject({ display: z.string(), scale: z.
 
 export const languageBody = z.strictObject({ language: z.string() });
 
+export const soundBody = z.strictObject({ enabled: z.boolean() });
+
 export const noInput = z.strictObject({});

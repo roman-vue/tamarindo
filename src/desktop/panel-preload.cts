@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld("panel", {
   saveSchedule: (schedule: unknown) => ipcRenderer.invoke("panel:save-schedule", schedule),
   disableWorkday: () => ipcRenderer.invoke("panel:disable-workday"),
   chooseLanguage: (language: unknown) => ipcRenderer.invoke("panel:choose-language", language),
+  chooseSound: (enabled: unknown) => ipcRenderer.invoke("panel:choose-sound", enabled),
   openGitHub: () => ipcRenderer.invoke("panel:open-github"),
   loadHistory: (date: unknown) => ipcRenderer.invoke("panel:load-history", date),
   correctSession: (input: unknown) => ipcRenderer.invoke("panel:correct-session", input),

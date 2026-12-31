@@ -28,8 +28,11 @@ export function createWindow(options: WindowOptions): BrowserWindow {
   const { workArea } = display;
   const scale = scaleOf(sizes, display);
   const size = frameSize * scale;
+  const base = floatingWindow("preload.cjs", dev);
   const window = new BrowserWindow({
-    ...floatingWindow("preload.cjs", dev),
+    ...base,
+    // The end of a pomodoro sounds without a click before.
+    webPreferences: { ...base.webPreferences, autoplayPolicy: "no-user-gesture-required" },
     ...WITHOUT_SHADOW,
     title: "Tamarindo",
     icon: iconPath,

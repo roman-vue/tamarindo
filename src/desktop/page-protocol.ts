@@ -31,6 +31,7 @@ const FILES: Record<string, { path: string; type: string }> = {
   "/paging.js": scriptFile("paging.js"),
   "/animator.js": scriptFile("animator.js"),
   "/sprite-player.js": scriptFile("sprite-player.js"),
+  "/chime.js": scriptFile("chime.js"),
   "/drag.js": scriptFile("drag.js"),
   "/jump.js": scriptFile("jump.js"),
   "/panel.html": pageFile("panel.html", HTML),

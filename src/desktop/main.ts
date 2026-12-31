@@ -177,6 +177,15 @@ async function start(config: Config): Promise<void> {
     if (companion.isVisible()) companion.webContents.send("one-time", animation);
   };
   celebrate = () => playOnce("celebrate");
+  // Also while it is hidden: its page is always there.
+  const playSound = () => companion.webContents.send("sound");
+  const soundIfEnabled = async () => {
+    try {
+      if ((await api.sound()) && !quitting) playSound();
+    } catch (error) {
+      logger.error("sound_failed", describeError(error));
+    }
+  };
   const statePoller = createStatePoller({
     readState: api.state,
     onState: (newState, change) => {
@@ -197,10 +206,13 @@ async function start(config: Config): Promise<void> {
   alarm = createPomodoroAlarm({
     refresh: () => void statePoller.refresh(),
     ring: (kind) => {
+      void soundIfEnabled();
       notification = new Notification({
         // Without the task: the desktop may keep a history of notifications.
         ...messages.alarms[kind],
         icon: nativeImage.createFromPath(iconPath),
+        // Tamarindo makes the same sound on every system, or none.
+        silent: true,
       });
       notification.on("click", openPanel);
       notification.show();
@@ -370,6 +382,7 @@ async function start(config: Config): Promise<void> {
         version: app.getVersion(),
         openLink: (url) => shell.openExternal(url),
         saveCsv,
+        playSound,
         fit: panelWindow.fit,
         setWide: panelWindow.setWide,
         close: panelWindow.close,

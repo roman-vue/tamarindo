@@ -28,6 +28,7 @@ async function setup({ unansweredSessionId = null as number | null } = {}) {
   const handlers = new Map<string, (event: IpcEvent, input?: unknown) => Promise<any>>();
   const api = createApiClient(server.port, server.token);
   const copyText = vi.fn();
+  const playSound = vi.fn();
   const openLink = vi.fn(async (_url: string) => {});
   let language = "en";
   // Without a PATH and with an empty home, it finds no program of this computer.
@@ -55,6 +56,7 @@ async function setup({ unansweredSessionId = null as number | null } = {}) {
         version: "1.2.3",
         openLink,
         saveCsv,
+        playSound,
         fit,
         setWide,
         close,
@@ -77,6 +79,7 @@ async function setup({ unansweredSessionId = null as number | null } = {}) {
     saveCsv,
     copyText,
     openLink,
+    playSound,
     useLanguage: (next: string) => {
       language = next;
     },
@@ -119,6 +122,17 @@ describe("settings", () => {
     expect(data).toMatchObject({ language: "es", locale: "es" });
     expect(data.texts.settingsTitle).toBe("Ajustes");
     expect(await exported()).toMatch(/Fecha;Tipo;Detalle[^]*;Tarea;Settings;/);
+  });
+
+  it("has the sound on, turns it off in silence and plays it when it is on again", async () => {
+    const { call, load, playSound } = await setup();
+    expect((await load()).sound).toBe(true);
+    expect(await call("choose-sound", false)).toEqual(DONE);
+    expect((await load()).sound).toBe(false);
+    expect(playSound).not.toHaveBeenCalled();
+    expect(await call("choose-sound", true)).toEqual(DONE);
+    expect((await load()).sound).toBe(true);
+    expect(playSound).toHaveBeenCalledOnce();
   });
 
   it("does not save another language", async () => {
