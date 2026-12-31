@@ -1,0 +1,34 @@
+name: Installation problem · Problema al instalar
+description: Tamarindo did not install, update or open · Tamarindo no se instaló, no se actualizó o no abre
+title: "Installation problem: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This is public.** Do not paste tokens, private notes or folders with your name.
+        **Esto es público.** No pegues tokens, notas privadas ni carpetas con tu nombre.
+  - type: input
+    id: version
+    attributes:
+      label: Version of Tamarindo · Versión de Tamarindo
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System · Sistema
+      placeholder: Windows 11 (10.0.26100)
+    validations:
+      required: true
+  - type: input
+    id: step
+    attributes:
+      label: Where it stopped · Dónde se detuvo
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened · Qué pasó
+      description: What you did, and what the message said · Qué hiciste y qué decía el mensaje
+    validations:
+      required: true

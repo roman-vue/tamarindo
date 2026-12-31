@@ -70,9 +70,9 @@ jobs:
           | System | Status |
           | --- | --- |
           | Linux (x64), `.AppImage` | Tested on Manjaro with X11 |
-          | Windows (x64), `.exe` | **Not tested** |
+          | Windows (x64), `.exe` | **Only tested automatically** |
 
-          "Not tested" means that the automated tests pass there, but nobody has used the app on that system yet.
+          On Windows, the automated tests install the app, update it, connect Claude Code and Codex, and go through the installer. Nobody has used this version on a real PC yet.
 
           - **The packages are not signed.** Windows will warn you or block the app. Compare your file with `SHA256SUMS` first.
 
