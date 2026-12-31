@@ -22,17 +22,17 @@ Var pid
 !macroend
 
 !macro bringAppBack
-  StrCpy $R2 0
   # Something may be trying to open the empty file, so once may not be enough.
-  ${while} ${FileExists} "${APP_ASIDE}"
-  ${andIf} $R2 < 50
-    IntOp $R2 $R2 + 1
+  ${for} $R2 1 50
+    ${ifNot} ${FileExists} "${APP_ASIDE}"
+      ${exitFor}
+    ${endIf}
     Delete "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
     Rename "${APP_ASIDE}" "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
     ${if} ${FileExists} "${APP_ASIDE}"
       Sleep 100
     ${endIf}
-  ${endWhile}
+  ${next}
 !macroend
 
 !macro customCheckAppRunning
