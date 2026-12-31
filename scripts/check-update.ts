@@ -85,7 +85,7 @@ async function main(): Promise<void> {
   }
 
   // It has to work no matter in which moment of the update the bridge opens.
-  for (const pauseMs of [10, 100, 1000]) {
+  for (const pauseMs of [1, 10, 100, 1000]) {
     await check(`while something opens the bridge again after ${pauseMs} ms`, async () => {
       const stop = keepOpeningBridge(pauseMs);
       try {
