@@ -46,6 +46,8 @@ const failures: string[] = [];
 async function main(): Promise<void> {
   assert.ok(!existsSync(data) && !findInstalled(), "Tamarindo is already in this computer");
   await runInstaller(resolve(published!));
+  const old = compareFiles(findInstalled()!.folder, packages[0]!.files);
+  assert.ok(old.length > 0, "this check does not see the files of an old version");
   await openApp();
   await request("POST", "/notes", { content: NOTE });
   await request("PUT", "/settings/language", { language: "en" });
@@ -82,14 +84,17 @@ async function main(): Promise<void> {
     });
   }
 
-  await check("while an AI program opens the bridge again and again", async () => {
-    const stop = keepOpeningBridge();
-    try {
-      await update(nextPackage());
-    } finally {
-      await stop();
-    }
-  });
+  // It has to work no matter in which moment of the update the bridge opens.
+  for (const pauseMs of [10, 100, 1000]) {
+    await check(`while something opens the bridge again after ${pauseMs} ms`, async () => {
+      const stop = keepOpeningBridge(pauseMs);
+      try {
+        await update(nextPackage());
+      } finally {
+        await stop();
+      }
+    });
+  }
 }
 
 function nextPackage(): Package {
@@ -271,7 +276,7 @@ async function connect(): Promise<Client> {
 }
 
 /** Like an AI program that does not accept that the bridge ended. */
-function keepOpeningBridge(): () => Promise<void> {
+function keepOpeningBridge(pauseMs: number): () => Promise<void> {
   let open: ChildProcess | undefined;
   let stopped = false;
   let opened = 0;
@@ -292,7 +297,7 @@ function keepOpeningBridge(): () => Promise<void> {
         // While the installer changes the program, Windows does not open it.
         refused++;
       }
-      await sleep(100);
+      await sleep(pauseMs);
     }
   })();
   return async () => {
