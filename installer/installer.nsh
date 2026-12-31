@@ -8,6 +8,9 @@ Var pid
   Var checkRows
   Var checkHelp
   Var checkFailed
+  # If the page said that Tamarindo is open.
+  Var warnedOpen
+  Var windowsVersion
 !endif
 
 # The old files, the new ones, and the package while it is opened.
@@ -61,9 +64,9 @@ Var pid
 !macroend
 
 !macro closeAppToUpdate
-  # The page before said that it would close it.
+  # The page before does not go on without saying it.
   ${GetProcessInfo} 0 $pid $1 $2 $3 $4
-  StrCpy $installStep "closing Tamarindo"
+  StrCpy $installStep "closing%20Tamarindo"
   DetailPrint "$(appClosing)"
   !insertmacro moveAppAside
   StrCpy $R1 0
@@ -85,7 +88,7 @@ Var pid
       StrCpy $R1 0
     ${endIf}
   ${loop}
-  StrCpy $installStep "changing the files"
+  StrCpy $installStep "changing%20the%20files"
 !macroend
 
 # The old version could not be removed. It puts its files back, so it has to start again.
@@ -126,7 +129,23 @@ Var pid
   !define MUI_WELCOMEPAGE_TITLE "$(welcomeTitle)"
   !define MUI_WELCOMEPAGE_TEXT "$(welcomeText)"
   !insertmacro MUI_PAGE_WELCOME
-  Page custom showChecks
+  Page custom showChecks leaveChecks
+
+  # Windows does not let anyone write in a program that is open: the app or a bridge.
+  Function isOpen
+    StrCpy $2 "0"
+    ${if} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+      ClearErrors
+      FileOpen $1 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" a
+      ${if} ${Errors}
+        StrCpy $2 "1"
+      ${else}
+        FileClose $1
+      ${endIf}
+      ClearErrors
+    ${endIf}
+    Push $2
+  FunctionEnd
 
   Function runChecks
     Pop $0
@@ -137,19 +156,19 @@ Var pid
       !insertmacro addCheck "✓" "$(checkWindows)"
     ${else}
       !insertmacro addCheck "✗" "$(checkWindowsBad)"
-      StrCpy $checkFailed "the version of Windows"
+      StrCpy $checkFailed "the%20version%20of%20Windows"
     ${endIf}
 
     ${GetRoot} "$INSTDIR" $0
     ClearErrors
     ${DriveSpace} "$0\" "/D=F /S=M" $1
     ${if} ${Errors}
-    ${orIf} $1 >= ${NEEDED_MB}
-      # Without an answer it goes on: the installer says it if there is no space.
+      !insertmacro addCheck "!" "$(checkSpaceUnknown)"
+    ${elseIf} $1 >= ${NEEDED_MB}
       !insertmacro addCheck "✓" "$(checkSpace)"
     ${else}
       !insertmacro addCheck "✗" "$(checkSpaceBad)"
-      StrCpy $checkFailed "the free space"
+      StrCpy $checkFailed "the%20free%20space"
     ${endIf}
 
     # It writes an empty file and deletes it.
@@ -162,7 +181,7 @@ Var pid
     GetTempFileName $1 "$INSTDIR"
     ${if} ${Errors}
       !insertmacro addCheck "✗" "$(checkFolderBad)"
-      StrCpy $checkFailed "the permission to write"
+      StrCpy $checkFailed "the%20permission%20to%20write"
     ${else}
       Delete "$1"
       !insertmacro addCheck "✓" "$(checkFolder)"
@@ -171,17 +190,11 @@ Var pid
       RMDir "$INSTDIR"
     ${endIf}
 
-    # Windows does not let anyone write in a program that is open: the app or a bridge.
-    ${if} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
-      ClearErrors
-      FileOpen $1 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" a
-      ${if} ${Errors}
-        !insertmacro addCheck "!" "$(checkOpen)"
-      ${else}
-        FileClose $1
-      ${endIf}
+    Call isOpen
+    Pop $warnedOpen
+    ${if} $warnedOpen == "1"
+      !insertmacro addCheck "!" "$(checkOpen)"
     ${endIf}
-    ClearErrors
 
     GetDlgItem $0 $HWNDPARENT 1
     ${if} $checkFailed == ""
@@ -194,7 +207,23 @@ Var pid
     ${NSD_SetText} $checkHelp "$checkRows$1"
   FunctionEnd
 
+  # Somebody may have opened it while the page was there.
+  Function leaveChecks
+    Call isOpen
+    Pop $0
+    ${if} $0 == "1"
+    ${andIf} $warnedOpen != "1"
+      Push ""
+      Call runChecks
+      Abort
+    ${endIf}
+  FunctionEnd
+
   Function showChecks
+    ${WinVerGetMajor} $R5
+    ${WinVerGetMinor} $R6
+    ${WinVerGetBuild} $R7
+    StrCpy $windowsVersion "$R5.$R6.$R7"
     !insertmacro MUI_HEADER_TEXT "$(checkTitle)" "$(checkSubtitle)"
     nsDialogs::Create 1018
     Pop $0
@@ -215,9 +244,9 @@ Var pid
 
   Function reportFromPage
     Pop $0
-    StrCpy $installStep "checking the computer"
+    StrCpy $installStep "checking%20the%20computer"
     ${if} $checkFailed != ""
-      StrCpy $installStep "checking $checkFailed"
+      StrCpy $installStep "checking%20$checkFailed"
     ${endIf}
     Call openReport
     StrCpy $installStep ""
@@ -225,10 +254,7 @@ Var pid
 
   # It only opens the page, with nothing about the user. Sending it is up to them.
   Function openReport
-    ${WinVerGetMajor} $R5
-    ${WinVerGetMinor} $R6
-    ${WinVerGetBuild} $R7
-    ExecShell "open" "${REPORT_URL}&version=${VERSION}&system=Windows%20$R5.$R6.$R7&step=$installStep"
+    ExecShell "open" "${REPORT_URL}&version=${VERSION}&system=Windows%20$windowsVersion&step=$installStep"
   FunctionEnd
 
   # Also after an error of electron-builder itself, which only closes the installer.
@@ -246,7 +272,7 @@ Var pid
   !define MUI_FINISHPAGE_TEXT "$(finishText)"
   !define MUI_FINISHPAGE_RUN_TEXT "$(openTamarindo)"
   !define MUI_FINISHPAGE_LINK "$(reportProblem)"
-  !define MUI_FINISHPAGE_LINK_LOCATION "${REPORT_URL}&version=${VERSION}&step=finished"
+  !define MUI_FINISHPAGE_LINK_LOCATION "${REPORT_URL}&version=${VERSION}&system=Windows%20$windowsVersion&step=finished"
 !macroend
 
 # --- The texts
@@ -270,9 +296,10 @@ Var pid
     !insertmacro text checkWindowsBad "Tamarindo needs Windows 10 or newer." "Tamarindo necesita Windows 10 o posterior."
     !insertmacro text checkSpace "Enough free space" "Espacio libre suficiente"
     !insertmacro text checkSpaceBad "It needs ${NEEDED_MB} MB free. Make some space and check again." "Necesita ${NEEDED_MB} MB libres. Libera espacio y revisa otra vez."
+    !insertmacro text checkSpaceUnknown "The free space could not be checked. It needs ${NEEDED_MB} MB." "No se pudo revisar el espacio libre. Necesita ${NEEDED_MB} MB."
     !insertmacro text checkFolder "Permission to write in its folder" "Permiso para escribir en su carpeta"
     !insertmacro text checkFolderBad "It cannot write in its folder. Your antivirus may be blocking it." "No puede escribir en su carpeta. Quizá tu antivirus lo bloquea."
-    !insertmacro text checkOpen "Tamarindo is open, or your AI is using it. It will be closed to install. Finish your pomodoro first." "Tamarindo está abierto o tu IA lo está usando. Se cerrará al instalar. Termina antes tu pomodoro."
+    !insertmacro text checkOpen "Tamarindo seems to be open, or your AI is using it. It will be closed to install. Finish your pomodoro first." "Parece que Tamarindo está abierto o que tu IA lo usa. Se cerrará al instalar. Termina antes tu pomodoro."
     !insertmacro text checkGood "Everything is ready." "Todo está listo."
     !insertmacro text checkBad "It cannot be installed yet." "Todavía no se puede instalar."
     !insertmacro text checkAgain "Check again" "Revisar otra vez"
@@ -281,6 +308,6 @@ Var pid
     !insertmacro text finishText "When it opens, it can help you connect your AI. You can also do it later, in Settings." "Al abrirse, te puede ayudar a conectar tu IA. También puedes hacerlo después, en Ajustes."
     !insertmacro text openTamarindo "Open Tamarindo" "Abrir Tamarindo"
     !insertmacro text reportProblem "Report a problem on GitHub (public)" "Reportar un problema en GitHub (público)"
-    !insertmacro text askReport "Tamarindo was not installed. Do you want to report the problem?$\r$\n$\r$\nIt opens a page of GitHub with your versions of Tamarindo and Windows and the step that failed. Nothing is sent until you do it. It is public and needs an account." "Tamarindo no se instaló. ¿Quieres reportar el problema?$\r$\n$\r$\nSe abrirá una página de GitHub con tus versiones de Tamarindo y Windows y el paso que falló. No se envía nada hasta que tú lo hagas. Es pública y necesita una cuenta."
+    !insertmacro text askReport "The installation did not finish. Do you want to report the problem?$\r$\n$\r$\nIt opens a page of GitHub with your versions of Tamarindo and Windows and the step that failed. Nothing is sent until you do it. It is public and needs an account." "La instalación no terminó. ¿Quieres reportar el problema?$\r$\n$\r$\nSe abrirá una página de GitHub con tus versiones de Tamarindo y Windows y el paso que falló. No se envía nada hasta que tú lo hagas. Es pública y necesita una cuenta."
   !endif
 !macroend

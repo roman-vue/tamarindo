@@ -17,7 +17,7 @@ public static class Win {
   [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr window, int id);
   [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr window);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
-  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string text);
   public static string Text(IntPtr window) { var text = new StringBuilder(4000); SendMessage(window, 13, (IntPtr)4000, text); return text.ToString(); }
   public static List<IntPtr> Of(uint process) {
     var found = new List<IntPtr>();
@@ -62,6 +62,15 @@ function Push-Button($window, $id) {
   [Win]::PostMessage($window, 0x111, [IntPtr]$id, $button) | Out-Null
 }
 
+function Test-Install($window) { [Win]::IsWindowEnabled([Win]::GetDlgItem($window, 1)) }
+
+# "Check again" has no fixed number, so it looks for its text.
+function Push-CheckAgain($window) {
+  $button = [Win]::FindWindowEx([Win]::FindWindowEx($window, [IntPtr]::Zero, '#32770', $null), [IntPtr]::Zero, 'Button', 'Check again')
+  if ($button -eq [IntPtr]::Zero) { throw 'There is no button to check again' }
+  [Win]::PostMessage($button, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+}
+
 function Test-Health {
   try { (Invoke-WebRequest http://127.0.0.1:4780/health -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false }
 }
@@ -73,7 +82,34 @@ function Start-Installer($path) {
   $process
 }
 
+$folder = Join-Path $env:LOCALAPPDATA 'Programs\Tamarindo'
 try {
+  # A folder where nobody can write. Nothing gets installed.
+  New-Item -ItemType Directory -Force $folder | Out-Null
+  icacls $folder /deny "${env:USERNAME}:(W)" | Out-Null
+  $setup = Start-Installer $English
+  try {
+    Push-Button (Wait-Text $setup 'Meet Tamarindo') 1
+    $window = Wait-Text $setup 'It cannot be installed yet.'
+    Save-Picture 'en-0-blocked'
+    if (Test-Install $window) { throw 'It lets you install without permission to write' }
+    # Going back and forward does not skip the check.
+    Push-Button $window 3
+    Push-Button (Wait-Text $setup 'Meet Tamarindo') 1
+    $window = Wait-Text $setup 'It cannot be installed yet.'
+    if (Test-Install $window) { throw 'Going back lets you install without permission' }
+  } finally {
+    icacls $folder /remove:d $env:USERNAME | Out-Null
+  }
+  Push-CheckAgain $window
+  $window = Wait-Text $setup 'Everything is ready.'
+  if (-not (Test-Install $window)) { throw 'It does not let you install after checking again' }
+  Push-Button $window 2
+  # A question about reporting would keep it open.
+  if (-not $setup.WaitForExit(10000)) { Save-Picture 'failure'; throw 'It did not end after Cancel' }
+  if (Test-Path "$folder\Tamarindo.exe") { throw 'It installed something' }
+  Write-Output 'ok: does not install when it cannot, checks again and can be cancelled'
+
   # The first installation, in Spanish.
   $setup = Start-Installer $Spanish
   $window = Wait-Text $setup 'Te presento a Tamarindo'
@@ -96,9 +132,8 @@ try {
   # An update that cannot finish, with Tamarindo open, in English.
   $setup = Start-Installer $English
   Push-Button (Wait-Text $setup 'Meet Tamarindo') 1
-  $window = Wait-Text $setup 'Tamarindo is open'
+  $window = Wait-Text $setup 'Tamarindo seems to be open'
   Save-Picture 'en-1-open'
-  $folder = Join-Path $env:LOCALAPPDATA 'Programs\Tamarindo'
   $locked = [IO.File]::Open("$folder\resources\app.asar", 'Open', 'Read', 'ReadWrite')
   Push-Button $window 1
   $end = (Get-Date).AddSeconds(90)
@@ -110,7 +145,7 @@ try {
       if ($text.Contains('Do you want to report the problem?')) {
         Save-Picture 'en-3-report'
         $asked = $true
-        Push-Button $box 7 # No
+        Push-Button $box 6 # Yes
       } elseif ($text.Contains('click Retry')) {
         Save-Picture 'en-2-problem'
         Push-Button $box 2 # Cancel
@@ -125,12 +160,27 @@ try {
   $locked.Close()
   if (-not $explained) { Save-Picture 'failure'; throw 'It did not say that the old version stays' }
   if (-not $asked) { Save-Picture 'failure'; throw 'It did not offer to report the problem' }
+  $address = $null
+  for ($i = 0; -not $address -and $i -lt 20; $i++) {
+    Start-Sleep 1
+    $address = (Get-CimInstance Win32_Process).CommandLine | Select-String -Pattern 'https://github\.com/roman-vue/tamarindo/issues/new\S+' |
+      ForEach-Object { $_.Matches[0].Value.Trim('"') } | Select-Object -First 1
+  }
+  Write-Output "The report: $address"
+  if ($address -notmatch '\?template=install-problem\.yml&version=1\.0\.2&system=Windows%2010\.0\.\d+&step=[a-zA-Z%0-9]+$') { throw 'The report is not complete' }
+  Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force
   Write-Output 'ok: explains a failed update and offers to report it'
 
   # The same update, without the problem.
   $setup = Start-Installer $English
   Push-Button (Wait-Text $setup 'Meet Tamarindo') 1
-  Push-Button (Wait-Text $setup 'Everything is ready.') 1
+  $window = Wait-Text $setup 'Everything is ready.'
+  # Somebody opens Tamarindo at the last moment.
+  Start-Process "$folder\Tamarindo.exe"
+  for ($i = 0; -not (Test-Health); $i++) { if ($i -gt 60) { throw 'The old Tamarindo did not open' }; Start-Sleep 1 }
+  Push-Button $window 1
+  $window = Wait-Text $setup 'Tamarindo seems to be open' 15
+  Push-Button $window 1
   $window = Wait-Text $setup 'Open Tamarindo'
   Save-Picture 'en-4-finish'
   Push-Button $window 1

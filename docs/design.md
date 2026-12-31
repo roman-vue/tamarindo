@@ -370,7 +370,7 @@ Only for Windows. The AI program starts `Tamarindo.exe` with `ELECTRON_RUN_AS_NO
 - An update can start with the app and the bridge open: the installer closes what runs from its folder. The path of the bridge does not change, so the settings of the AI programs still work. CI checks it from the published version and between two newer ones, also while something opens the bridge again.
 - The installer has three steps, in Spanish or English: welcome, "Is everything ready?" and the end, which opens Tamarindo. It is only for the current user. The second step checks the version of Windows, the space, the permission to write and what is open, and changes nothing.
 - If it fails, it says why and offers to report it. That opens a form of GitHub with the version of Tamarindo, the version of Windows and the step. It never sends anything alone, or adds names, folders, notes or the token.
-- While it updates, the installer gives `Tamarindo.exe` another name, so nothing can open it (`installer/installer.nsh`). If the update fails, the old version is whole again. **Limit:** if the folder of the user has an apostrophe, the installer does not see what is open, and the update may fail and ask to try again.
+- While it updates, the installer gives `Tamarindo.exe` another name, so nothing can open it (`installer/installer.nsh`). If the update fails, the old version is whole again. **Limits:** if another program blocks a file, a message of electron-builder first says that Tamarindo cannot be closed, even if it is closed. And if the folder of the user has an apostrophe, the installer does not see what is open, and the update may fail and ask to try again.
 - Linux connects as before, without the bridge.
 
 ## Summary of the day
