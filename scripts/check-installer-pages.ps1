@@ -103,6 +103,7 @@ try {
   Push-Button $window 1
   $end = (Get-Date).AddSeconds(90)
   $asked = $false
+  $explained = $false
   while (-not $setup.HasExited -and (Get-Date) -lt $end) {
     foreach ($box in [Win]::Of($setup.Id)) {
       $text = [Win]::AllText($box)
@@ -113,14 +114,16 @@ try {
       } elseif ($text.Contains('click Retry')) {
         Save-Picture 'en-2-problem'
         Push-Button $box 2 # Cancel
-      } elseif ($text.Contains('Failed to uninstall')) {
+      } elseif ($text.Contains('it stays as it was')) {
         Save-Picture 'en-2-failed'
+        $explained = $true
         Push-Button $box 2 # OK, which has this number when it is alone
       }
     }
     Start-Sleep -Milliseconds 500
   }
   $locked.Close()
+  if (-not $explained) { Save-Picture 'failure'; throw 'It did not say that the old version stays' }
   if (-not $asked) { Save-Picture 'failure'; throw 'It did not offer to report the problem' }
   Write-Output 'ok: explains a failed update and offers to report it'
 
@@ -132,6 +135,8 @@ try {
   Save-Picture 'en-4-finish'
   Push-Button $window 1
   for ($i = 0; -not (Test-Health); $i++) { if ($i -gt 60) { throw 'Tamarindo did not open' }; Start-Sleep 1 }
+  Start-Sleep 4
+  Save-Picture 'en-5-open'
   Write-Output 'ok: updates after the problem'
 } finally {
   Get-Process Tamarindo, *setup* -ErrorAction SilentlyContinue | Stop-Process -Force

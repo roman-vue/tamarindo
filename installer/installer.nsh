@@ -43,6 +43,12 @@ Var pid
       Sleep 100
     ${endIf}
   ${next}
+  !insertmacro refreshIcons
+!macroend
+
+# Windows may have read the icon of the empty file for the shortcuts.
+!macro refreshIcons
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x1000, p 0, p 0)'
 !macroend
 
 !macro customCheckAppRunning
@@ -88,7 +94,7 @@ Var pid
     DetailPrint "The uninstaller of the old version did not start."
   ${elseIf} $R0 != 0
     !insertmacro bringAppBack
-    MessageBox MB_OK|MB_ICONEXCLAMATION "$(uninstallFailed): $R0" /SD IDOK
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(oldVersionStays)" /SD IDOK
     SetErrorLevel 2
     Quit
   ${endIf}
@@ -97,6 +103,7 @@ Var pid
 !macro customInstall
   # Only there when the old uninstaller did not run.
   Delete "${APP_ASIDE}"
+  !insertmacro refreshIcons
   StrCpy $installStep ""
 !macroend
 
@@ -235,6 +242,8 @@ Var pid
 !macroend
 
 !macro customPageAfterChangeDir
+  !define MUI_FINISHPAGE_TITLE "$(finishTitle)"
+  !define MUI_FINISHPAGE_TEXT "$(finishText)"
   !define MUI_FINISHPAGE_RUN_TEXT "$(openTamarindo)"
   !define MUI_FINISHPAGE_LINK "$(reportProblem)"
   !define MUI_FINISHPAGE_LINK_LOCATION "${REPORT_URL}&version=${VERSION}&step=finished"
@@ -267,6 +276,9 @@ Var pid
     !insertmacro text checkGood "Everything is ready." "Todo está listo."
     !insertmacro text checkBad "It cannot be installed yet." "Todavía no se puede instalar."
     !insertmacro text checkAgain "Check again" "Revisar otra vez"
+    !insertmacro text oldVersionStays "The version that you had could not be replaced, so it stays as it was, with your notes. Another program may be using its files, like an antivirus. Wait a moment and open the installer again." "No se pudo reemplazar la versión que tenías, así que sigue como estaba, con tus notas. Quizá otro programa usa sus archivos, como un antivirus. Espera un momento y abre otra vez el instalador."
+    !insertmacro text finishTitle "Tamarindo is ready" "Tamarindo está listo"
+    !insertmacro text finishText "When it opens, it can help you connect your AI. You can also do it later, in Settings." "Al abrirse, te puede ayudar a conectar tu IA. También puedes hacerlo después, en Ajustes."
     !insertmacro text openTamarindo "Open Tamarindo" "Abrir Tamarindo"
     !insertmacro text reportProblem "Report a problem on GitHub (public)" "Reportar un problema en GitHub (público)"
     !insertmacro text askReport "Tamarindo was not installed. Do you want to report the problem?$\r$\n$\r$\nIt opens a page of GitHub with your versions of Tamarindo and Windows and the step that failed. Nothing is sent until you do it. It is public and needs an account." "Tamarindo no se instaló. ¿Quieres reportar el problema?$\r$\n$\r$\nSe abrirá una página de GitHub con tus versiones de Tamarindo y Windows y el paso que falló. No se envía nada hasta que tú lo hagas. Es pública y necesita una cuenta."

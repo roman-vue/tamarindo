@@ -40,4 +40,5 @@ nsis:
   perMachine: false
   installerLanguages: [en_US, es_ES]
   include: installer/installer.nsh
+  installerSidebar: installer/sidebar.bmp
 publish: null

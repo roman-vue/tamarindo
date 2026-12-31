@@ -48,6 +48,8 @@ Then:
 - **Linux:** right click the file, open *Properties > Permissions* and allow it to run as a program. Then double click it. In a terminal: `chmod +x tamarindo-*.AppImage`.
 - **Windows:** in the SmartScreen warning, choose *More info* and *Run anyway*.
 
+Does it not install or open? [Report it here](https://github.com/roman-vue/tamarindo/issues/new?template=install-problem.yml). The report is public: do not paste tokens or private notes.
+
 ## Connect an AI
 
 Open the panel, then *Settings > Connect an AI*. Tamarindo must be open while the AI uses it.
