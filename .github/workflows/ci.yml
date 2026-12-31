@@ -61,3 +61,34 @@ jobs:
       - name: Connect the AI programs
         shell: bash
         run: node scripts/check-ai-clients.ts dist/package/win-unpacked/Tamarindo.exe "$RUNNER_TEMP/ai"
+
+  # From the published version, and between two newer ones.
+  update:
+    name: update on windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Download the published version
+        shell: bash
+        env:
+          FILE: tamarindo-1.0.0-x64-setup.exe
+          SHA256: 7d9ab6e836430e842efc691024196b735713e2ba655bccf45088655644689a7f
+        run: |
+          mkdir dist
+          curl -sSfL -o "dist/$FILE" "https://github.com/roman-vue/tamarindo/releases/download/v1.0.0/$FILE"
+          echo "$SHA256 *dist/$FILE" | sha256sum --check
+      - name: Package two newer versions
+        shell: bash
+        run: |
+          for version in 1.0.1 1.0.2; do
+            npm run package:win -- "-c.extraMetadata.version=$version" "-c.directories.output=dist/update/$version"
+          done
+      - run: node scripts/check-update.ts dist/tamarindo-1.0.0-x64-setup.exe dist/update/1.0.1 dist/update/1.0.2
