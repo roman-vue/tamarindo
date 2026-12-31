@@ -274,20 +274,24 @@ async function connect(): Promise<Client> {
 function keepOpeningBridge(): () => Promise<void> {
   let open: ChildProcess | undefined;
   let stopped = false;
-  let times = 0;
+  let opened = 0;
+  let refused = 0;
   const loop = (async () => {
     while (!stopped) {
-      const child = spawn(bridge.command, bridge.args, {
-        stdio: ["pipe", "ignore", "ignore"],
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
-      });
-      open = child;
-      child.stdin.on("error", () => {});
-      await new Promise<void>((done) => {
-        child.once("exit", () => done());
-        child.once("error", () => done());
-      });
-      times++;
+      try {
+        const child = spawn(bridge.command, bridge.args, {
+          stdio: ["pipe", "ignore", "ignore"],
+          env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+        });
+        open = child;
+        child.stdin.on("error", () => {});
+        await once(child, "spawn");
+        opened++;
+        if (child.exitCode === null && child.signalCode === null) await once(child, "exit");
+      } catch {
+        // While the installer changes the program, Windows does not open it.
+        refused++;
+      }
       await sleep(100);
     }
   })();
@@ -295,7 +299,7 @@ function keepOpeningBridge(): () => Promise<void> {
     stopped = true;
     open?.kill();
     await loop;
-    console.log(`(the bridge was opened ${times} times)`);
+    console.log(`(the bridge opened ${opened} times, and could not ${refused} times)`);
   };
 }
 
