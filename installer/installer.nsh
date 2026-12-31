@@ -1,8 +1,18 @@
-# What Tamarindo adds to the installer of electron-builder, in Windows.
+﻿# What Tamarindo adds to the installer of electron-builder, in Windows.
 
 !include "getProcessInfo.nsh"
 Var pid
+!ifndef BUILD_UNINSTALLER
+  # Where it is. Empty when there is nothing to report.
+  Var installStep
+  Var checkRows
+  Var checkHelp
+  Var checkFailed
+!endif
 
+# The old files, the new ones, and the package while it is opened.
+!define NEEDED_MB 1000
+!define REPORT_URL "https://github.com/roman-vue/tamarindo/issues/new?template=install-problem.yml"
 !define APP_ASIDE "$INSTDIR\Tamarindo.updating.exe"
 
 # An AI program may open the bridge again at any moment, and Windows does not change
@@ -45,14 +55,9 @@ Var pid
 !macroend
 
 !macro closeAppToUpdate
+  # The page before said that it would close it.
   ${GetProcessInfo} 0 $pid $1 $2 $3 $4
-  !insertmacro FIND_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
-  ${if} $R0 == 0
-    MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(appRunning)" /SD IDOK IDOK closeApp
-    Quit
-  ${endIf}
-
-  closeApp:
+  StrCpy $installStep "closing Tamarindo"
   DetailPrint "$(appClosing)"
   !insertmacro moveAppAside
   StrCpy $R1 0
@@ -74,6 +79,7 @@ Var pid
       StrCpy $R1 0
     ${endIf}
   ${loop}
+  StrCpy $installStep "changing the files"
 !macroend
 
 # The old version could not be removed. It puts its files back, so it has to start again.
@@ -91,4 +97,178 @@ Var pid
 !macro customInstall
   # Only there when the old uninstaller did not run.
   Delete "${APP_ASIDE}"
+  StrCpy $installStep ""
+!macroend
+
+# --- The pages
+
+!macro customInstallMode
+  # No question: it is always for this user.
+  StrCpy $isForceCurrentInstall "1"
+!macroend
+
+!macro customWelcomePage
+  !include "WinVer.nsh"
+  !include "FileFunc.nsh"
+
+  !define MUI_WELCOMEPAGE_TITLE "$(welcomeTitle)"
+  !define MUI_WELCOMEPAGE_TEXT "$(welcomeText)"
+  !insertmacro MUI_PAGE_WELCOME
+  Page custom showChecks
+
+  # One line for each check. MARK is a symbol, so it does not depend on the color.
+  !macro addCheck MARK TEXT
+    StrCpy $checkRows "$checkRows${MARK}  ${TEXT}$\r$\n$\r$\n"
+  !macroend
+
+  Function runChecks
+    Pop $0
+    StrCpy $checkRows ""
+    StrCpy $checkFailed ""
+
+    ${if} ${AtLeastWin10}
+      !insertmacro addCheck "✓" "$(checkWindows)"
+    ${else}
+      !insertmacro addCheck "✗" "$(checkWindowsBad)"
+      StrCpy $checkFailed "the version of Windows"
+    ${endIf}
+
+    ${GetRoot} "$INSTDIR" $0
+    ClearErrors
+    ${DriveSpace} "$0\" "/D=F /S=M" $1
+    ${if} ${Errors}
+    ${orIf} $1 >= ${NEEDED_MB}
+      # Without an answer it goes on: the installer says it if there is no space.
+      !insertmacro addCheck "✓" "$(checkSpace)"
+    ${else}
+      !insertmacro addCheck "✗" "$(checkSpaceBad)"
+      StrCpy $checkFailed "the free space"
+    ${endIf}
+
+    # It writes an empty file and deletes it.
+    StrCpy $2 "new"
+    ${if} ${FileExists} "$INSTDIR\*.*"
+      StrCpy $2 "old"
+    ${endIf}
+    ClearErrors
+    CreateDirectory "$INSTDIR"
+    GetTempFileName $1 "$INSTDIR"
+    ${if} ${Errors}
+      !insertmacro addCheck "✗" "$(checkFolderBad)"
+      StrCpy $checkFailed "the permission to write"
+    ${else}
+      Delete "$1"
+      !insertmacro addCheck "✓" "$(checkFolder)"
+    ${endIf}
+    ${if} $2 == "new"
+      RMDir "$INSTDIR"
+    ${endIf}
+
+    # Windows does not let anyone write in a program that is open: the app or a bridge.
+    ${if} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+      ClearErrors
+      FileOpen $1 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" a
+      ${if} ${Errors}
+        !insertmacro addCheck "!" "$(checkOpen)"
+      ${else}
+        FileClose $1
+      ${endIf}
+    ${endIf}
+    ClearErrors
+
+    GetDlgItem $0 $HWNDPARENT 1
+    ${if} $checkFailed == ""
+      EnableWindow $0 1
+      StrCpy $1 "$(checkGood)"
+    ${else}
+      EnableWindow $0 0
+      StrCpy $1 "$(checkBad)"
+    ${endIf}
+    ${NSD_SetText} $checkHelp "$checkRows$1"
+  FunctionEnd
+
+  Function showChecks
+    !insertmacro MUI_HEADER_TEXT "$(checkTitle)" "$(checkSubtitle)"
+    nsDialogs::Create 1018
+    Pop $0
+    ${NSD_CreateLabel} 0 0 100% 104u ""
+    Pop $checkHelp
+    ${NSD_CreateButton} 0 122u 90u 15u "$(checkAgain)"
+    Pop $0
+    ${NSD_OnClick} $0 runChecks
+    ${NSD_CreateLink} 100u 125u 200u 10u "$(reportProblem)"
+    Pop $0
+    ${NSD_OnClick} $0 reportFromPage
+    GetDlgItem $0 $HWNDPARENT 1
+    SendMessage $0 ${WM_SETTEXT} 0 "STR:$(^InstallBtn)"
+    Push ""
+    Call runChecks
+    nsDialogs::Show
+  FunctionEnd
+
+  Function reportFromPage
+    Pop $0
+    StrCpy $installStep "checking the computer"
+    ${if} $checkFailed != ""
+      StrCpy $installStep "checking $checkFailed"
+    ${endIf}
+    Call openReport
+    StrCpy $installStep ""
+  FunctionEnd
+
+  # It only opens the page, with nothing about the user. Sending it is up to them.
+  Function openReport
+    ${WinVerGetMajor} $R5
+    ${WinVerGetMinor} $R6
+    ${WinVerGetBuild} $R7
+    ExecShell "open" "${REPORT_URL}&version=${VERSION}&system=Windows%20$R5.$R6.$R7&step=$installStep"
+  FunctionEnd
+
+  # Also after an error of electron-builder itself, which only closes the installer.
+  Function .onGUIEnd
+    ${if} $installStep != ""
+      MessageBox MB_YESNO|MB_ICONQUESTION "$(askReport)" /SD IDNO IDNO skipReport
+      Call openReport
+      skipReport:
+    ${endIf}
+  FunctionEnd
+!macroend
+
+!macro customPageAfterChangeDir
+  !define MUI_FINISHPAGE_RUN_TEXT "$(openTamarindo)"
+  !define MUI_FINISHPAGE_LINK "$(reportProblem)"
+  !define MUI_FINISHPAGE_LINK_LOCATION "${REPORT_URL}&version=${VERSION}&step=finished"
+!macroend
+
+# --- The texts
+
+!macro text NAME ENGLISH SPANISH
+  !ifdef LANG_ENGLISH
+    LangString ${NAME} ${LANG_ENGLISH} "${ENGLISH}"
+  !endif
+  !ifdef LANG_SPANISHINTERNATIONAL
+    LangString ${NAME} ${LANG_SPANISHINTERNATIONAL} "${SPANISH}"
+  !endif
+!macroend
+
+!macro customHeader
+  !ifndef BUILD_UNINSTALLER
+    !insertmacro text welcomeTitle "Meet Tamarindo, your desktop companion" "Te presento a Tamarindo, tu compañero de escritorio"
+    !insertmacro text welcomeText "This installs version ${VERSION}, only for your user. Your notes and settings stay as they are.$\r$\n$\r$\nFirst it checks that your computer is ready." "Se instalará la versión ${VERSION}, solo para tu usuario. Tus notas y ajustes se quedan como están.$\r$\n$\r$\nPrimero se revisa que tu computador esté listo."
+    !insertmacro text checkTitle "Is everything ready?" "¿Está todo listo?"
+    !insertmacro text checkSubtitle "Nothing has been installed yet." "Todavía no se ha instalado nada."
+    !insertmacro text checkWindows "Windows 10 or newer, 64 bits" "Windows 10 o posterior, de 64 bits"
+    !insertmacro text checkWindowsBad "Tamarindo needs Windows 10 or newer." "Tamarindo necesita Windows 10 o posterior."
+    !insertmacro text checkSpace "Enough free space" "Espacio libre suficiente"
+    !insertmacro text checkSpaceBad "It needs ${NEEDED_MB} MB free. Make some space and check again." "Necesita ${NEEDED_MB} MB libres. Libera espacio y revisa otra vez."
+    !insertmacro text checkFolder "Permission to write in its folder" "Permiso para escribir en su carpeta"
+    !insertmacro text checkFolderBad "It cannot write in its folder. Your antivirus may be blocking it." "No puede escribir en su carpeta. Quizá tu antivirus lo bloquea."
+    !insertmacro text checkOpen "Tamarindo is open, or your AI is using it. It will be closed to install. Finish your pomodoro first." "Tamarindo está abierto o tu IA lo está usando. Se cerrará al instalar. Termina antes tu pomodoro."
+    !insertmacro text checkGood "Everything is ready." "Todo está listo."
+    !insertmacro text checkBad "It cannot be installed yet." "Todavía no se puede instalar."
+    !insertmacro text checkAgain "Check again" "Revisar otra vez"
+    !insertmacro text openTamarindo "Open Tamarindo" "Abrir Tamarindo"
+    !insertmacro text reportProblem "Report a problem on GitHub (public)" "Reportar un problema en GitHub (público)"
+    !insertmacro text askReport "Tamarindo was not installed. Do you want to report the problem?$\r$\n$\r$\nIt opens a page of GitHub with your versions of Tamarindo and Windows and the step that failed. Nothing is sent until you do it. It is public and needs an account." "Tamarindo no se instaló. ¿Quieres reportar el problema?$\r$\n$\r$\nSe abrirá una página de GitHub con tus versiones de Tamarindo y Windows y el paso que falló. No se envía nada hasta que tú lo hagas. Es pública y necesita una cuenta."
+  !endif
 !macroend

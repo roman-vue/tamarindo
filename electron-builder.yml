@@ -35,5 +35,9 @@ win:
   icon: src/desktop/assets/icon.png
   artifactName: tamarindo-${version}-${arch}-setup.${ext}
 nsis:
+  oneClick: false
+  # Each one is for the user who runs it, so it never asks for an administrator.
+  perMachine: false
+  installerLanguages: [en_US, es_ES]
   include: installer/installer.nsh
 publish: null
