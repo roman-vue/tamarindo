@@ -167,7 +167,7 @@ try {
       ForEach-Object { $_.Matches[0].Value.Trim('"') } | Select-Object -First 1
   }
   Write-Output "The report: $address"
-  if ($address -notmatch '\?template=install-problem\.yml&version=1\.0\.2&system=Windows%2010\.0\.\d+&step=[a-zA-Z%0-9]+$') { throw 'The report is not complete' }
+  if ($address -notmatch '\?template=install-problem\.yml&version=1\.1\.0-test&system=Windows%2010\.0\.\d+&step=[a-zA-Z%0-9]+$') { throw 'The report is not complete' }
   Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force
   Write-Output 'ok: explains a failed update and offers to report it'
 
