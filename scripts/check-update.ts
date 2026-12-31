@@ -185,13 +185,15 @@ function compareFiles(folder: string, expected: Map<string, string>): string[] {
 }
 
 function powershell(command: string): string {
-  return execFileSync("powershell.exe", ["-NoProfile", "-Command", command], { encoding: "utf8" }).trim();
+  // Something that is not there is an empty answer, not a failure.
+  const args = ["-NoProfile", "-Command", `${command}; exit 0`];
+  return execFileSync("powershell.exe", args, { encoding: "utf8" }).trim();
 }
 
 /** What Windows shows in the list of installed apps. */
 function findInstalled(): { version: string; folder: string } | null {
   const text = powershell(`
-    Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' |
+    Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue |
       Where-Object { $_.DisplayName -like 'Tamarindo*' } |
       ForEach-Object { $_.DisplayVersion + '|' + $_.UninstallString }
   `);
