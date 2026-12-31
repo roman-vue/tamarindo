@@ -34,4 +34,6 @@ win:
       arch: [x64]
   icon: src/desktop/assets/icon.png
   artifactName: tamarindo-${version}-${arch}-setup.${ext}
+nsis:
+  include: installer/installer.nsh
 publish: null

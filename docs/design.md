@@ -367,6 +367,8 @@ Only for Windows. The AI program starts `Tamarindo.exe` with `ELECTRON_RUN_AS_NO
 - It tries again with each message, so it works when Tamarindo opens, without connecting again. Then it tells the AI that the list of tools changed, if the AI got the fixed one when it connected.
 - The fixed list always has `overtime_report`. The server only has it while the workday is tracked, so without tracking it gives an error. A test compares both lists.
 - It ends when the AI program closes stdin.
+- An update can start with the app and the bridge open: the installer closes what runs from its folder. The path of the bridge does not change, so the settings of the AI programs still work. CI checks it from the published version and between two newer ones, also while something opens the bridge again.
+- While it updates, the installer gives `Tamarindo.exe` another name, so nothing can open it (`installer/installer.nsh`). If the update fails, the old version is whole again. **Limit:** if the folder of the user has an apostrophe, the installer does not see what is open, and the update may fail and ask to try again.
 - Linux connects as before, without the bridge.
 
 ## Summary of the day
@@ -419,4 +421,5 @@ Others:
 - Two workdays do not overlap after correcting one.
 - Connecting an AI changes nothing without a "yes", uses no shell and never shows the token.
 - After changing the token, the old one stops working at once, and also after a restart.
+- After an update on Windows, the notes, the settings and the connection of the AI are still there.
 - Both languages have the same texts.
