@@ -44,7 +44,6 @@ let current = 0;
 const failures: string[] = [];
 
 async function main(): Promise<void> {
-  assert.ok(!existsSync(data) && !findInstalled(), "Tamarindo is already in this computer");
   await runInstaller(resolve(published!));
   const old = compareFiles(findInstalled()!.folder, packages[0]!.files);
   assert.ok(old.length > 0, "this check does not see the files of an old version");
@@ -52,7 +51,7 @@ async function main(): Promise<void> {
   await request("POST", "/notes", { content: NOTE });
   await request("PUT", "/settings/language", { language: "en" });
 
-  await check("from the published version, with the app open", async () => {
+  await check("updates from the published version, with the app open", async () => {
     await update(packages[0]!);
   });
   const { folder } = findInstalled()!;
@@ -65,23 +64,25 @@ async function main(): Promise<void> {
     ],
   };
 
-  await check("only when it can, and keeps the old version whole", async () => {
+  await check("does not update when it cannot, and keeps the old version whole", async () => {
     const before = packages[current]!;
     const unlock = await lockFile(join(folder, "resources", "app.asar"));
+    const stop = keepOpeningBridge(1);
     try {
       await assert.rejects(runInstaller(packages[1 - current]!.installer), /exit code/);
     } finally {
+      await stop();
       await unlock();
     }
     await expectWorking(before);
   });
 
   for (const { name, bridges, open } of [
-    { name: "with nothing open", bridges: 0, open: false },
-    { name: "with the app open", bridges: 0, open: true },
-    { name: "with only one bridge open", bridges: 1, open: false },
-    { name: "with three bridges open", bridges: 3, open: false },
-    { name: "with the app and two bridges open", bridges: 2, open: true },
+    { name: "updates with nothing open", bridges: 0, open: false },
+    { name: "updates with the app open", bridges: 0, open: true },
+    { name: "updates with only one bridge open", bridges: 1, open: false },
+    { name: "updates with three bridges open", bridges: 3, open: false },
+    { name: "updates with the app and two bridges open", bridges: 2, open: true },
   ]) {
     await check(name, async () => {
       if (open) await openApp();
@@ -97,7 +98,7 @@ async function main(): Promise<void> {
 
   // It has to work no matter in which moment of the update the bridge opens.
   for (const pauseMs of [1, 10, 100, 1000]) {
-    await check(`while something opens the bridge again after ${pauseMs} ms`, async () => {
+    await check(`updates while something opens the bridge again after ${pauseMs} ms`, async () => {
       const stop = keepOpeningBridge(pauseMs);
       try {
         await update(nextPackage());
@@ -106,6 +107,28 @@ async function main(): Promise<void> {
       }
     });
   }
+
+  await check("uninstalls with one bridge open and keeps the notes", async () => {
+    const client = await connect();
+    try {
+      await uninstall();
+    } finally {
+      await client.close().catch(() => {});
+    }
+  });
+}
+
+async function uninstall(): Promise<void> {
+  const { folder } = findInstalled()!;
+  // With "_?" it waits until the end, but then it cannot delete itself.
+  const uninstaller = join(folder, "Uninstall Tamarindo.exe");
+  const child = spawn(uninstaller, ["/S", `_?=${folder}`], { stdio: "ignore" });
+  const [code] = await once(child, "exit");
+  assert.equal(code, 0, "the exit code of the uninstaller");
+  assert.equal(findInstalled(), null, "Windows still shows it");
+  const left = existsSync(folder) ? [...hashFiles(folder).keys()] : [];
+  assert.deepEqual(left.filter((path) => !ONLY_INSTALLED.includes(path)), [], "files left behind");
+  assert.ok(existsSync(join(data, "tamarindo.db")), "the notes were deleted");
 }
 
 function nextPackage(): Package {
@@ -118,10 +141,10 @@ async function check(name: string, action: () => Promise<void>): Promise<void> {
   const seconds = () => `${((performance.now() - start) / 1000).toFixed(1)} s`;
   try {
     await action();
-    console.log(`ok: updates ${name} (${seconds()})`);
+    console.log(`ok: ${name} (${seconds()})`);
   } catch (error) {
     failures.push(name);
-    console.log(`FAILED: updates ${name} (${seconds()})\n${error instanceof Error ? error.message : error}`);
+    console.log(`FAILED: ${name} (${seconds()})\n${error instanceof Error ? error.message : error}`);
   }
   // The next one starts from a whole installation, whatever happened here.
   await closeApp();
@@ -338,6 +361,8 @@ function keepOpeningBridge(pauseMs: number): () => Promise<void> {
   };
 }
 
+// Before anything that closes or changes it.
+assert.ok(!existsSync(data) && !findInstalled(), "Tamarindo is already in this computer");
 try {
   await main();
 } finally {

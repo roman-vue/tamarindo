@@ -22,10 +22,17 @@ Var pid
 !macroend
 
 !macro bringAppBack
-  ${if} ${FileExists} "${APP_ASIDE}"
+  StrCpy $R2 0
+  # Something may be trying to open the empty file, so once may not be enough.
+  ${while} ${FileExists} "${APP_ASIDE}"
+  ${andIf} $R2 < 50
+    IntOp $R2 $R2 + 1
     Delete "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
     Rename "${APP_ASIDE}" "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
-  ${endIf}
+    ${if} ${FileExists} "${APP_ASIDE}"
+      Sleep 100
+    ${endIf}
+  ${endWhile}
 !macroend
 
 !macro customCheckAppRunning
@@ -51,7 +58,7 @@ Var pid
   StrCpy $R1 0
   ${do}
     IntOp $R1 $R1 + 1
-    # Only what runs from the folder of Tamarindo.
+    # What runs from the folder of Tamarindo. Without PowerShell, by its name.
     !insertmacro KILL_PROCESS "${APP_EXECUTABLE_FILENAME}" 1
     Sleep 500
     !insertmacro FIND_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
