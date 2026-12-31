@@ -409,7 +409,33 @@ describe("first run and settings", () => {
     const { call, load } = await setup();
     expect(await load()).toMatchObject({ view: "welcome", workday: { enabled: false } });
     expect(await call("decline-workday")).toEqual(DONE);
-    expect(await load()).toMatchObject({ view: "main", workday: { weekOvertime: null } });
+    const { view, workday } = await load();
+    expect(view).not.toBe("welcome");
+    expect(workday.weekOvertime).toBeNull();
+  });
+
+  it("offers to connect an AI once, after the question about the workday", async () => {
+    const { call, load } = await setup();
+    expect((await load()).view).toBe("welcome");
+    await call("decline-workday");
+    expect((await load()).view).toBe("invite");
+    expect(await call("close-ai-invitation")).toEqual(DONE);
+    expect((await load()).view).toBe("main");
+  });
+
+  it("asks about an open workday and the old history before offering an AI", async () => {
+    const { call, load, restart, setTime } = await setup();
+    await call("enable-workday", [MONDAY]);
+    await call("add-task", "Old");
+    await call("mark-task-done", 1);
+    await call("start-work", null);
+    setTime("2027-06-30T15:00:00.000Z");
+    restart((await load()).workday.session.id);
+    expect((await load()).view).toBe("finish");
+    await call("finish-work-at", "2026-12-21T22:00:00.000Z");
+    expect((await load()).view).toBe("retention");
+    await call("postpone-retention");
+    expect((await load()).view).toBe("invite");
   });
 
   it("can turn tracking on later, change the schedule and turn it off", async () => {
@@ -437,6 +463,7 @@ describe("workday", () => {
   async function setupEnabled() {
     const context = await setup();
     await context.call("enable-workday", [MONDAY]);
+    await context.call("close-ai-invitation");
     return context;
   }
 
@@ -577,6 +604,7 @@ describe("retention", () => {
   async function setupOld() {
     const context = await setup();
     await context.call("decline-workday");
+    await context.call("close-ai-invitation");
     await context.call("start-pomodoro", { plannedMinutes: 25 });
     await context.call("finish-pomodoro");
     await context.call("add-task", "Old");

@@ -87,7 +87,8 @@ function seed(home: string, { notes, tasks, pomodoros, days }: typeof LARGE): vo
   // Without these answers, the app opens its questions at the start.
   db.exec(`
     BEGIN;
-    INSERT INTO settings VALUES ('workday_tracking', 'on'), ('retention_weeks', 'forever');
+    INSERT INTO settings VALUES ('workday_tracking', 'on'), ('retention_weeks', 'forever'),
+      ('ai_invited', 'yes');
     INSERT INTO work_schedule VALUES
       (1, '07:30', '17:00'), (2, '07:30', '17:00'), (3, '07:30', '17:00'),
       (4, '07:30', '17:00'), (5, '07:30', '17:00');

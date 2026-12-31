@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 const LAST_USE_KEY = "ai_last_used_at";
+const INVITED_KEY = "ai_invited";
 
 export type AiUseRepository = ReturnType<typeof createAiUseRepository>;
 
@@ -15,5 +16,7 @@ export function createAiUseRepository(db: DatabaseSync) {
   return {
     read: () => (get.get(LAST_USE_KEY)?.["value"] as string | undefined) ?? null,
     save: (usedAt: string) => void set.run(LAST_USE_KEY, usedAt),
+    wasInvited: () => get.get(INVITED_KEY) !== undefined,
+    saveInvited: () => void set.run(INVITED_KEY, "yes"),
   };
 }

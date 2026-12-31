@@ -87,7 +87,7 @@ export interface ShortTasks {
 }
 
 /** One question at a time goes before the normal panel. */
-export type PanelView = "welcome" | "finish" | "retention" | "main";
+export type PanelView = "welcome" | "finish" | "retention" | "invite" | "main";
 
 export type ExportRange =
   | { kind: "this-week" | "last-week" }
@@ -190,6 +190,8 @@ export interface PanelBridge {
   previewRetention(weeks: RetentionWeeks): Promise<Result<ExpiredHistory | null>>;
   chooseRetention(input: { weeks: RetentionWeeks; seen?: SeenExpired }): Promise<Result>;
   postponeRetention(): Promise<Result>;
+  /** It was shown, so it does not come back. */
+  closeAiInvitation(): Promise<Result>;
   loadAi(): Promise<Result<AiClient[]>>;
   /** Changes nothing. */
   planAi(change: Pick<AiPlan, "client" | "action">): Promise<Result<AiPlan>>;
@@ -350,6 +352,29 @@ export interface PanelTexts {
   confirmRetention: string;
   notNow: string;
   historyDeleted: string;
+  /** The texts about a test may have {client} and {tools}. */
+  inviteTitle: string;
+  inviteText: string;
+  inviteLater: string;
+  inviteYes: string;
+  aiNoPrograms: string;
+  aiLookAgain: string;
+  aiTesting: string;
+  aiWorks: string;
+  aiWorksText: string;
+  aiUnchecked: string;
+  aiUncheckedText: string;
+  aiFailed: string;
+  aiFailedText: string;
+  aiMissing: string;
+  aiMissingText: string;
+  aiNoAnswer: string;
+  aiNoAnswerText: string;
+  aiTry: string;
+  aiExample: string;
+  aiTestAgain: string;
+  aiSeeList: string;
+  aiFinish: string;
   aiTitle: string;
   aiExplain: string;
   aiChecking: string;
@@ -371,7 +396,6 @@ export interface PanelTexts {
   aiAlreadyThere: string;
   aiWillRun: string;
   aiTokenFile: string;
-  aiConnected: string;
   aiDisconnected: string;
   aiLastUsed: string;
   today: string;
@@ -380,15 +404,6 @@ export interface PanelTexts {
   aiChangeTitle: string;
   aiChangeText: string;
   aiTokenChanged: string;
-  /** Has {client} and {tools}. */
-  aiTestConnected: string;
-  /** Has {client}. */
-  aiTestFailed: string;
-  /** Has {client}. */
-  aiTestMissing: string;
-  /** Has {client} and {tools}. */
-  aiTestUnchecked: string;
-  aiTestNoAnswer: string;
   aiStepsTitle: string;
   aiStepsExisting: string;
   aiStepRemoveOldWindows: string;

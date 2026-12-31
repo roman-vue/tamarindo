@@ -21,6 +21,19 @@ export interface AiViewOptions {
     stepsExisting: HTMLElement;
     stepList: HTMLElement;
     leaveSteps: HTMLButtonElement;
+    testSteps: HTMLButtonElement;
+    /** When none of the programs is installed. */
+    none: HTMLElement;
+    lookAgain: HTMLButtonElement;
+    result: HTMLElement;
+    resultTitle: HTMLElement;
+    resultText: HTMLElement;
+    tryIt: HTMLElement;
+    tryText: HTMLElement;
+    resultActions: HTMLElement;
+    testAgain: HTMLButtonElement;
+    seeList: HTMLButtonElement;
+    done: HTMLButtonElement;
   };
   panel: PanelBridge;
   /** The language may change while the panel is open. */
@@ -32,44 +45,63 @@ export interface AiViewOptions {
     action: Promise<Result<T>>,
   ): Promise<{ ok: true; data: T } | null>;
   showMessage(text: string): void;
+  /** The user finished, so the panel goes back to its start. */
+  leave(): void;
 }
 
 export type AiView = ReturnType<typeof createAiView>;
 
-/** Connects the AI programs. Nothing changes before the user sees it and says yes. */
+/**
+ * The assistant to connect the AI programs: choose, confirm and test. Nothing changes
+ * before the user sees it and says yes.
+ */
 export function createAiView(options: AiViewOptions) {
-  const { elements, panel, locale, texts, run, showMessage } = options;
-  const { home, confirm, steps, accept, changeToken } = elements;
+  const { elements, panel, locale, texts, run, showMessage, leave } = options;
+  const { home, confirm, steps, result, accept, changeToken } = elements;
   /** What runs with the yes. */
   let onAccept: (() => Promise<void>) | null = null;
   /** Where the focus goes back. */
   let origin: HTMLElement | null = null;
+  /** The one of the steps or the result. */
+  let current: AiClient | null = null;
+  /** Changes with each step, so a late answer does not move the user. */
+  let step = 0;
 
   accept.addEventListener("click", () => void onAccept?.());
   elements.cancel.addEventListener("click", goHome);
   elements.leaveSteps.addEventListener("click", goHome);
+  elements.lookAgain.addEventListener("click", () => void lookAgain());
+  for (const button of [elements.testSteps, elements.testAgain]) {
+    button.addEventListener("click", () => void (current && test(current)));
+  }
+  elements.seeList.addEventListener("click", () => finish());
+  elements.done.addEventListener("click", leave);
   changeToken.addEventListener("click", () => {
     origin = changeToken;
+    step++;
     ask({ title: texts.aiChangeTitle, text: texts.aiChangeText, accept: texts.aiChangeToken });
     onAccept = async () => {
       if (!(await run(accept, panel.changeAiToken()))) return;
-      await finish(texts.aiTokenChanged);
+      finish(texts.aiTokenChanged);
     };
   });
 
   function showOnly(visible: HTMLElement): void {
-    for (const part of [home, confirm, steps]) part.hidden = part !== visible;
+    for (const part of [home, confirm, steps, result]) part.hidden = part !== visible;
   }
 
   function goHome(): void {
     onAccept = null;
+    step++;
     showOnly(home);
     (origin?.isConnected ? origin : changeToken).focus();
   }
 
-  async function finish(message: string): Promise<void> {
-    await refresh();
+  /** Back to the list after a change, so it asks the programs again. */
+  function finish(message = ""): void {
     goHome();
+    void look();
+    changeToken.focus();
     showMessage(message);
   }
 
@@ -96,16 +128,22 @@ export function createAiView(options: AiViewOptions) {
     action: AiPlan["action"],
   ): Promise<void> {
     origin = button;
+    const asked = ++step;
     const planned = await run(button, panel.planAi({ client: client.id, action }));
-    if (!planned) return;
+    if (!planned || asked !== step) return;
     const plan = planned.data;
     ask({ ...describePlan(plan), plan });
     onAccept = async () => {
       onAccept = null;
       const done = await run(accept, panel.confirmAi(plan.id));
+      if (asked !== step) {
+        // The user left, but the command had started.
+        await refresh(false);
+        return;
+      }
       if (done) {
-        const text = action === "connect" ? texts.aiConnected : texts.aiDisconnected;
-        await finish(text.replace("{client}", () => client.name));
+        if (action === "connect") await test(client);
+        else finish(texts.aiDisconnected.replace("{client}", () => client.name));
         return;
       }
       // What was on the screen may not be true any more. The error stays visible.
@@ -127,19 +165,44 @@ export function createAiView(options: AiViewOptions) {
       : { title: write(texts.aiConnectTitle), text: "", accept: texts.aiConnect };
   }
 
-  async function test(button: HTMLButtonElement, client: AiClient): Promise<void> {
-    const testing = run(button, panel.testAi(client.id));
-    // After run, which clears the last message.
-    showMessage(texts.aiChecking);
-    const result = await testing;
-    if (result) showMessage(describeTest(result.data, client.name, texts));
+  /** The last step of the assistant, also from the list. */
+  async function test(client: AiClient): Promise<void> {
+    current = client;
+    const id = ++step;
+    showMessage("");
+    elements.resultTitle.textContent = texts.aiTesting.replace("{client}", () => client.name);
+    for (const part of [elements.resultText, elements.tryIt, elements.resultActions]) {
+      part.hidden = true;
+    }
+    showOnly(result);
+    const tested = await panel.testAi(client.id);
+    if (id !== step) return;
+    if (!tested.ok) {
+      await refresh(false);
+      goHome();
+      showMessage(tested.error);
+      return;
+    }
+    const { title, text, tryIt } = describeTest(tested.data, client.name, texts);
+    elements.resultTitle.textContent = title;
+    elements.resultText.textContent = text;
+    elements.resultText.hidden = false;
+    elements.tryText.textContent = tryIt ?? "";
+    elements.tryIt.hidden = tryIt === null;
+    // After an answer that is right, there is nothing to repeat.
+    elements.testAgain.hidden = tested.data.client === "connected" && tested.data.tools !== null;
+    elements.resultActions.hidden = false;
+    (elements.testAgain.hidden || tryIt !== null ? elements.done : elements.testAgain).focus();
   }
 
   async function openSteps(button: HTMLButtonElement, client: AiClient): Promise<void> {
     origin = button;
+    const asked = ++step;
     const loaded = await run(button, panel.aiSteps(client.id));
-    if (!loaded) return;
+    if (!loaded || asked !== step) return;
+    current = client;
     elements.stepsTitle.textContent = `${texts.aiStepsTitle} ${client.name}`;
+    elements.testSteps.hidden = !client.installed;
     elements.stepsExisting.hidden = client.connection !== "found";
     elements.stepList.replaceChildren(
       ...loaded.data.map(({ text, code }, position) => {
@@ -181,7 +244,12 @@ export function createAiView(options: AiViewOptions) {
       add(text, (button) => change(button, client, "connect"));
     }
     if (!connects) add(texts.aiSteps, (button) => openSteps(button, client));
-    if (installed && connection !== "none") add(texts.aiTest, (button) => test(button, client));
+    if (installed && connection !== "none") {
+      add(texts.aiTest, (button) => {
+        origin = button;
+        return test(client);
+      });
+    }
     if (connects && connection !== "none") {
       add(texts.aiDisconnect, (button) => change(button, client, "disconnect"));
     }
@@ -207,18 +275,34 @@ export function createAiView(options: AiViewOptions) {
   /** Asks each program again, which takes a moment. */
   async function refresh(showErrors = true): Promise<void> {
     const loaded = await panel.loadAi();
-    if (loaded.ok) elements.list.replaceChildren(...loaded.data.map(createClient));
-    else if (showErrors) showMessage(loaded.error);
+    if (loaded.ok) {
+      elements.list.replaceChildren(...loaded.data.map(createClient));
+      elements.none.hidden = loaded.data.some(({ installed }) => installed);
+    } else if (showErrors) {
+      showMessage(loaded.error);
+    }
+  }
+
+  async function look(): Promise<void> {
+    const checking = document.createElement("li");
+    checking.textContent = texts.aiChecking;
+    elements.list.replaceChildren(checking);
+    elements.none.hidden = true;
+    await refresh();
+  }
+
+  async function lookAgain(): Promise<void> {
+    await look();
+    if (!elements.none.hidden) elements.lookAgain.focus();
+    else elements.list.querySelector("button")?.focus();
   }
 
   return {
     async open(): Promise<void> {
       onAccept = null;
+      step++;
       showOnly(home);
-      const checking = document.createElement("li");
-      checking.textContent = texts.aiChecking;
-      elements.list.replaceChildren(checking);
-      await refresh();
+      await look();
     },
     writeLastUse(usedAt: string | null): void {
       elements.lastUsed.textContent = describeLastUse(usedAt, new Date(), locale(), texts);
@@ -226,7 +310,8 @@ export function createAiView(options: AiViewOptions) {
     /** Leaves the question or the steps. True if there was one. */
     cancelEditing(): boolean {
       if (home.hidden === false) return false;
-      goHome();
+      if (result.hidden) goHome();
+      else finish();
       return true;
     },
   };

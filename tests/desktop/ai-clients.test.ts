@@ -269,6 +269,7 @@ onUnix.describe("in Windows", () => {
       await ai.confirm((await ai.plan(connect)).id);
       await server.send("POST", "/mcp-access/change-token");
       expect(await connection(client)).toBe("other");
+      expect((await ai.test(client)).client).toBe("failed");
 
       const plan = await ai.plan(connect);
       expect(plan).toMatchObject({ client, replaces: true, current: bridge.program });
@@ -294,6 +295,17 @@ onUnix.describe("in Windows", () => {
       await expect(ai.confirm(plan.id)).rejects.toEqual(problem("aiChanged"));
       expect(changes(programs.calls(`${program}.exe`))).toEqual([]);
     });
+  });
+
+  it("keeps the last question, also when an older one takes longer", async () => {
+    const { ai, programs } = await setupWindows();
+    programs.install("claude.exe", `sleep 0.5\n${FAKE_STDIO}`);
+    programs.install("codex.exe", FAKE_STDIO);
+    const slow = ai.plan(CONNECT);
+    const last = await ai.plan({ client: "codex", action: "connect" });
+    await slow;
+    await ai.confirm(last.id);
+    expect((await ai.list()).find(({ id }) => id === "codex")!.connection).toBe("working");
   });
 
   it("does not say that Claude Code connected when it did not try", async () => {
@@ -410,6 +422,12 @@ onUnix.describe("test of a connection", () => {
     const { ai, programs } = await setup();
     programs.install("codex", "exit 0");
     expect(await ai.test("codex")).toEqual({ tools: 6, client: "unchecked" });
+  });
+
+  it("says that the connection of Codex is missing, because it can know that", async () => {
+    const { ai, programs } = await setup();
+    programs.install("codex", FAKE_STDIO);
+    expect(await ai.test("codex")).toEqual({ tools: 6, client: "missing" });
   });
 });
 

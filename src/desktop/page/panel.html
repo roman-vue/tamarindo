@@ -86,6 +86,17 @@
         </section>
       </main>
 
+      <main id="view-invite" hidden>
+        <h2 data-text="inviteTitle"></h2>
+        <p data-text="inviteText"></p>
+        <p data-text="aiExplain"></p>
+        <p class="quiet note" data-text="inviteLater"></p>
+        <div class="row">
+          <button id="invite-no" class="primary" data-text="notNow"></button>
+          <button id="invite-yes" data-text="inviteYes"></button>
+        </div>
+      </main>
+
       <main id="view-ai" hidden>
         <div class="row title">
           <h2 data-text="aiTitle"></h2>
@@ -94,6 +105,10 @@
         <div id="ai-home">
           <p data-text="aiExplain"></p>
           <ul id="ai-clients"></ul>
+          <div id="ai-none" hidden>
+            <p data-text="aiNoPrograms"></p>
+            <button id="ai-look-again" data-text="aiLookAgain"></button>
+          </div>
           <p id="ai-last-used" class="quiet"></p>
           <button id="ai-change-token" data-text="aiChangeToken"></button>
         </div>
@@ -114,7 +129,23 @@
           <h2 id="ai-steps-title"></h2>
           <p id="ai-steps-existing" data-text="aiStepsExisting"></p>
           <ol id="ai-step-list"></ol>
-          <button id="ai-steps-back" data-text="back"></button>
+          <div class="row">
+            <button id="ai-steps-test" data-text="aiTest"></button>
+            <button id="ai-steps-back" data-text="back"></button>
+          </div>
+        </div>
+        <div id="ai-result" hidden>
+          <h2 id="ai-result-title" role="status"></h2>
+          <p id="ai-result-text"></p>
+          <div id="ai-try">
+            <p id="ai-try-text"></p>
+            <pre data-text="aiExample"></pre>
+          </div>
+          <div id="ai-result-actions" class="row wrap">
+            <button id="ai-result-again" data-text="aiTestAgain"></button>
+            <button id="ai-result-list" data-text="aiSeeList"></button>
+            <button id="ai-result-done" class="primary" data-text="aiFinish"></button>
+          </div>
         </div>
       </main>
 

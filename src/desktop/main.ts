@@ -212,6 +212,7 @@ async function start(config: Config): Promise<void> {
   const firstState = await api.state();
   const settings = await api.settings();
   const retention = await api.retention();
+  const { invite } = await api.mcpAccess();
   if (quitting) return;
   const unansweredSessionId = firstState.workday.session?.id ?? null;
   connectPages();
@@ -249,7 +250,7 @@ async function start(config: Config): Promise<void> {
   const showCompanion = () => {
     companion.showInactive();
     const hasQuestion =
-      !settings.workday.answered || unansweredSessionId !== null || retention.ask;
+      !settings.workday.answered || unansweredSessionId !== null || retention.ask || invite;
     if (hasQuestion) panelWindow.open();
   };
   if (companion.webContents.isLoading()) {
