@@ -65,6 +65,17 @@ async function main(): Promise<void> {
     ],
   };
 
+  await check("only when it can, and keeps the old version whole", async () => {
+    const before = packages[current]!;
+    const unlock = await lockFile(join(folder, "resources", "app.asar"));
+    try {
+      await assert.rejects(runInstaller(packages[1 - current]!.installer), /exit code/);
+    } finally {
+      await unlock();
+    }
+    await expectWorking(before);
+  });
+
   for (const { name, bridges, open } of [
     { name: "with nothing open", bridges: 0, open: false },
     { name: "with the app open", bridges: 0, open: true },
@@ -119,9 +130,13 @@ async function check(name: string, action: () => Promise<void>): Promise<void> {
 
 async function update(next: Package): Promise<void> {
   await runInstaller(next.installer);
+  await expectWorking(next);
+}
+
+async function expectWorking({ version, files }: Package): Promise<void> {
   const installed = findInstalled();
-  assert.equal(installed?.version, next.version, "the version that Windows shows");
-  assert.deepEqual(compareFiles(installed.folder, next.files), [], "the installed files");
+  assert.equal(installed?.version, version, "the version that Windows shows");
+  assert.deepEqual(compareFiles(installed.folder, files), [], "the installed files");
   assert.ok(!waitsForRestart(installed.folder), "Windows needs to restart");
 
   await closeApp();
@@ -215,6 +230,21 @@ function waitsForRestart(folder: string): boolean {
     `(Get-ItemProperty '${key}' -ErrorAction SilentlyContinue).PendingFileRenameOperations`,
   );
   return pending.toLowerCase().includes(folder.toLowerCase());
+}
+
+/** Like an antivirus that is reading it. Node always lets others move an open file. */
+async function lockFile(path: string): Promise<() => Promise<void>> {
+  const command = `$f = [IO.File]::Open('${path}', 'Open', 'Read', 'Read'); 'locked'; [Console]::ReadLine()`;
+  const holder = spawn("powershell.exe", ["-NoProfile", "-Command", command], {
+    stdio: ["pipe", "pipe", "ignore"],
+  });
+  const exited = once(holder, "exit");
+  const [answer] = await Promise.race([once(holder.stdout, "data"), exited]);
+  assert.match(String(answer), /locked/, "the file could not be locked");
+  return async () => {
+    holder.stdin.end("\n");
+    await exited;
+  };
 }
 
 function closeEverything(): void {
