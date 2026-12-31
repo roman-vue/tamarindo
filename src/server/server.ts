@@ -13,6 +13,7 @@ import { createNotesService } from "../core/notes.ts";
 import { createPomodorosService } from "../core/pomodoros.ts";
 import { createRetentionService } from "../core/retention.ts";
 import { createRoutinesService } from "../core/routines.ts";
+import { createSoundService } from "../core/sound.ts";
 import { createStateService } from "../core/state.ts";
 import { createSummaryService } from "../core/summary.ts";
 import { createTasksService } from "../core/tasks.ts";
@@ -25,6 +26,7 @@ import { createNotesRepository } from "../db/notes-repository.ts";
 import { createPomodorosRepository } from "../db/pomodoros-repository.ts";
 import { createRetentionRepository } from "../db/retention-repository.ts";
 import { createRoutinesRepository } from "../db/routines-repository.ts";
+import { createSoundRepository } from "../db/sound-repository.ts";
 import { createTasksRepository } from "../db/tasks-repository.ts";
 import { createWorkdayRepository } from "../db/workday-repository.ts";
 import { createApp } from "./app.ts";
@@ -112,6 +114,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     const summary = createSummaryService(notes, pomodoros, workday, tasks, timeZone, clock);
     const companion = createCompanionService(createCompanionRepository(db), onChange);
     const language = createLanguageService(createLanguageRepository(db), onChange);
+    const sound = createSoundService(createSoundRepository(db), onChange);
     const history = createHistoryService(pomodoros, workday, tasks, timeZone, clock);
     const services = { notes, pomodoros, workday, state, summary, retention };
     const app = createApp({
@@ -119,6 +122,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       tasks,
       companion,
       language,
+      sound,
       routines,
       history,
       mcp: createMcpRoute({ ...services, access: mcpAccess, timeZone, logger }),

@@ -44,6 +44,8 @@ export interface PanelActionsOptions {
   openLink(url: string): Promise<void>;
   /** Asks where. False when the user cancels. */
   saveCsv(name: string, text: string): Promise<boolean>;
+  /** The sound of the end of a pomodoro. */
+  playSound(): void;
   fit(height: number): void;
   setWide(wide: boolean): void;
   close(): void;
@@ -236,6 +238,11 @@ export function createPanelActions(options: PanelActionsOptions): Record<string,
 
     "panel:choose-language": action(z.enum(LANGUAGES), async (language) => {
       await api.saveLanguage(language);
+    }),
+    "panel:choose-sound": action(z.boolean(), async (enabled) => {
+      await api.saveSound(enabled);
+      // So the user knows how it sounds.
+      if (enabled) options.playSound();
     }),
     "panel:open-github": action(nothing, () => options.openLink(REPOSITORY_URL)),
 

@@ -15,5 +15,5 @@
     "skipLibCheck": true
   },
   "include": ["src", "tests", "scripts", "vitest.config.ts"],
-  "exclude": ["src/desktop/page/page.ts", "src/desktop/page/panel.ts", "src/desktop/page/bubble.ts", "src/desktop/page/schedule-form.ts", "src/desktop/page/notes-view.ts", "src/desktop/page/routines-view.ts", "src/desktop/page/history-view.ts", "src/desktop/page/retention-view.ts", "src/desktop/page/ai-view.ts", "src/desktop/page/tasks-view.ts"]
+  "exclude": ["src/desktop/page/page.ts", "src/desktop/page/panel.ts", "src/desktop/page/bubble.ts", "src/desktop/page/chime.ts", "src/desktop/page/schedule-form.ts", "src/desktop/page/notes-view.ts", "src/desktop/page/routines-view.ts", "src/desktop/page/history-view.ts", "src/desktop/page/retention-view.ts", "src/desktop/page/ai-view.ts", "src/desktop/page/tasks-view.ts"]
 }

@@ -216,6 +216,7 @@ tests/
 - Limits: focus from 1 to 180 minutes, breaks from 0 to 60 (0 is no break), from 1 to 12 rounds, and names that do not repeat.
 - The short break goes between rounds; the long one, after the last.
 - The app tells you when a focus or a break ends. The next step starts with a click, never alone. A second click on the same step is rejected.
+- With each of those notifications it plays two short notes, once, also while Tamarindo is hidden. *Settings* turns them off. The app makes the sound, without an audio file, and the notification of the system is silent, so it never sounds twice. If you close the app at 0:00 without finishing, it tells you again when it opens.
 - A break can be skipped. After the last step, the panel says that the routine is complete.
 - Cancelling stops the routine and keeps the finished rounds. If the focus already got to 0:00, that round counts too. In "Free" it does not: it is cancelled.
 - With a routine in progress, also during a break, no other pomodoro can start.
@@ -285,6 +286,7 @@ GET    /overtime?from=&to=
 GET    /schedule         PUT  /schedule
 GET    /settings         GET  /health (no token)
 GET    /settings/language             PUT    /settings/language
+GET    /settings/sound                PUT    /settings/sound
 POST   /settings/workday/enable
 POST   /settings/workday/disable
 POST   /settings/workday/decline

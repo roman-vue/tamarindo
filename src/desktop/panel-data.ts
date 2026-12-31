@@ -14,7 +14,7 @@ export async function loadPanelData(
   api: ApiClient,
   { timeZone, now, unansweredSessionId }: PanelContext,
 ): Promise<Omit<PanelData, "locale" | "texts" | "draft" | "editDraft" | "dataFolder" | "version">> {
-  const [state, settings, schedule, routines, retention, access, lastRoutine, language] = await Promise.all([
+  const [state, settings, schedule, routines, retention, access, lastRoutine, language, sound] = await Promise.all([
     api.state(),
     api.settings(),
     api.schedule(),
@@ -23,6 +23,7 @@ export async function loadPanelData(
     api.mcpAccess(),
     api.lastRoutine(),
     api.language(),
+    api.sound(),
   ]);
   const { enabled, session } = state.workday;
 
@@ -35,6 +36,7 @@ export async function loadPanelData(
   return {
     view,
     language,
+    sound,
     pomodoro: state.pomodoro,
     routine: state.routine,
     routines,

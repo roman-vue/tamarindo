@@ -101,6 +101,8 @@ export function createApiClient(port: number, token: string) {
     saveCompanionSize: (display: string, scale: Scale) =>
       request<CompanionSizes>("PUT", "/companion/sizes", { display, scale }),
 
+    sound: () => request<boolean>("GET", "/settings/sound"),
+    saveSound: (enabled: boolean) => request<boolean>("PUT", "/settings/sound", { enabled }),
     language: () => request<Language>("GET", "/settings/language"),
     saveLanguage: (language: Language) =>
       request<Language>("PUT", "/settings/language", { language }),

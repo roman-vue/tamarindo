@@ -11,6 +11,9 @@ contextBridge.exposeInMainWorld("tamarindo", {
   onScale(listener: (scale: number) => void): void {
     ipcRenderer.on("scale", (_event, scale: number) => listener(scale));
   },
+  onSound(listener: () => void): void {
+    ipcRenderer.on("sound", () => listener());
+  },
   click: () => ipcRenderer.invoke("companion:click"),
   openMenu: () => ipcRenderer.invoke("companion:menu"),
   startDrag: (grip: unknown) => ipcRenderer.invoke("companion:drag-start", grip),

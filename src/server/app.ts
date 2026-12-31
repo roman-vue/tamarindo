@@ -6,6 +6,7 @@ import type { NotesService } from "../core/notes.ts";
 import type { PomodorosService } from "../core/pomodoros.ts";
 import type { RetentionService } from "../core/retention.ts";
 import type { RoutinesService } from "../core/routines.ts";
+import type { SoundService } from "../core/sound.ts";
 import type { StateService } from "../core/state.ts";
 import type { SummaryService } from "../core/summary.ts";
 import type { TasksService } from "../core/tasks.ts";
@@ -21,6 +22,7 @@ import { createNotesRoutes } from "./routes/notes.ts";
 import { createOverviewRoutes } from "./routes/overview.ts";
 import { createPomodorosRoutes } from "./routes/pomodoros.ts";
 import { createRoutinesRoutes } from "./routes/routines.ts";
+import { createSoundRoutes } from "./routes/sound.ts";
 import { createTasksRoutes } from "./routes/tasks.ts";
 import { createWorkdayRoutes } from "./routes/workday.ts";
 import { checkHost, checkOrigin, requireToken } from "./security.ts";
@@ -37,6 +39,7 @@ export interface AppOptions {
   summary: SummaryService;
   companion: CompanionService;
   language: LanguageService;
+  sound: SoundService;
   history: HistoryService;
   retention: RetentionService;
   mcp: RequestHandler;
@@ -74,6 +77,7 @@ export function createApp(options: AppOptions): Express {
   app.use(createOverviewRoutes(options.state, options.summary));
   app.use(createCompanionRoutes(options.companion));
   app.use(createLanguageRoutes(options.language));
+  app.use(createSoundRoutes(options.sound));
   app.use(createHistoryRoutes(options.history, options.workday, options.retention));
   app.use(createMcpAccessRoutes(options.mcpAccess));
 

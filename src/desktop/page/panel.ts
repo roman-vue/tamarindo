@@ -277,6 +277,7 @@ function render(): void {
   retentionView.write(data.retention, data.dataFolder);
   aiView.writeLastUse(data.aiLastUsedAt);
   element<HTMLSelectElement>("language").value = data.language;
+  element<HTMLInputElement>("sound").checked = data.sound;
   element("version").textContent = `v${data.version}`;
   if (!KEPT_OPEN.includes(view) && !retentionView.isAsking()) show(data.view);
   // The questions at the start of the app go first.
@@ -584,6 +585,11 @@ function listen(): void {
     // The new texts come with the change. After an error, the old choice stays.
     if (await run(language, panel.chooseLanguage(language.value as Language))) return;
     language.value = data.language;
+  });
+  const sound = element<HTMLInputElement>("sound");
+  sound.addEventListener("change", async () => {
+    if (await run(sound, panel.chooseSound(sound.checked))) return;
+    sound.checked = data.sound;
   });
   onClick("open-github", (button) => run(button, panel.openGitHub()));
   onSubmit("settings-form", async (button) => {
