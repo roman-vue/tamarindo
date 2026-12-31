@@ -88,17 +88,17 @@ jobs:
       - name: Package two newer versions
         shell: bash
         run: |
-          for version in 1.0.1 1.0.2; do
+          for version in 1.0.1 1.1.0-test; do
             npm run package:win -- "-c.extraMetadata.version=$version" "-c.directories.output=dist/update/$version"
           done
           # The Windows of CI is in English, so this one only has Spanish.
           npm run package:win -- -c.nsis.installerLanguages=es_ES -c.directories.output=dist/update/es
-      - run: node scripts/check-update.ts dist/tamarindo-1.0.0-x64-setup.exe dist/update/1.0.1 dist/update/1.0.2
+      - run: node scripts/check-update.ts dist/tamarindo-1.0.0-x64-setup.exe dist/update/1.0.1 dist/update/1.1.0-test
       - name: Go through the windows of the installer
         run: >
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-installer-pages.ps1
           -Spanish dist/update/es/tamarindo-1.0.0-x64-setup.exe
-          -English dist/update/1.0.2/tamarindo-1.0.2-x64-setup.exe
+          -English dist/update/1.1.0-test/tamarindo-1.1.0-test-x64-setup.exe
           -Pictures dist/pictures
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -107,3 +107,11 @@ jobs:
           path: dist/pictures
           if-no-files-found: ignore
           retention-days: 7
+      # To try it on a real PC before a release. Only what is already in main.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: tamarindo-test-installer-windows
+          path: dist/update/1.1.0-test/tamarindo-1.1.0-test-x64-setup.exe
+          if-no-files-found: error
+          retention-days: 14
